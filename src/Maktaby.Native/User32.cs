@@ -3,25 +3,59 @@ using System.Text;
 
 namespace Maktaby.Native;
 
-/// <summary>Shared user32 P/Invoke. Hand-rolled DllImport only — the single canonical home for
+/// <summary>Shared user32 P/Invoke. Hand-rolled LibraryImport only — the single canonical home for
 /// every user32 call used by Maktaby, Maktaby.LiveWallpaper and Maktaby.Shared.</summary>
 public static partial class User32
 {
     // Window class / lifecycle
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern ushort RegisterClassExW(ref WNDCLASSEX wc);
+    [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW", SetLastError = true)]
+    private static partial ushort RegisterClassExWCore(ref WNDCLASSEX_Native wc);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern ushort RegisterClassEx(ref WNDCLASSEX wc);
+    /// <remarks><see cref="WNDCLASSEX"/> carries a delegate, which a stateless struct marshaller
+    /// cannot round-trip, so the conversion is done here: function pointer plus CoTaskMem copies of
+    /// the class/menu names, freed right after the call. The caller must keep the delegate alive
+    /// for as long as the class exists — Windows stores the raw pointer.</remarks>
+    public static ushort RegisterClassExW(ref WNDCLASSEX wc) => RegisterClassExCore(ref wc);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern IntPtr CreateWindowExW(
+    public static ushort RegisterClassEx(ref WNDCLASSEX wc) => RegisterClassExCore(ref wc);
+
+    private static ushort RegisterClassExCore(ref WNDCLASSEX wc)
+    {
+        var native = new WNDCLASSEX_Native
+        {
+            Size = wc.Size,
+            Style = wc.Style,
+            WndProc = wc.WndProc is null ? IntPtr.Zero : Marshal.GetFunctionPointerForDelegate(wc.WndProc),
+            ClsExtra = wc.ClsExtra,
+            WndExtra = wc.WndExtra,
+            Instance = wc.Instance,
+            Icon = wc.Icon,
+            Cursor = wc.Cursor,
+            Background = wc.Background,
+            MenuName = NativeString.Alloc(wc.MenuName),
+            ClassName = NativeString.Alloc(wc.ClassName),
+            IconSm = wc.IconSm,
+        };
+
+        try
+        {
+            return RegisterClassExWCore(ref native);
+        }
+        finally
+        {
+            NativeString.Free(native.MenuName);
+            NativeString.Free(native.ClassName);
+        }
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr CreateWindowExW(
         uint exStyle, string className, string? windowName, uint style,
         int x, int y, int width, int height,
         IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern IntPtr CreateWindowEx(
+    [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr CreateWindowEx(
         uint dwExStyle,
         string? lpClassName,
         string? lpWindowName,
@@ -35,60 +69,66 @@ public static partial class User32
         IntPtr hInstance,
         IntPtr lpParam);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
+    public static partial IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool DestroyWindow(IntPtr hwnd);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyWindow(IntPtr hwnd);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern bool UnregisterClass(string className, IntPtr instance);
+    [LibraryImport("user32.dll", EntryPoint = "UnregisterClassW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterClass(string className, IntPtr instance);
 
-    [DllImport("user32.dll")]
-    public static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShowWindow(IntPtr hwnd, int cmdShow);
 
     // Message loop
-    [DllImport("user32.dll")]
-    public static extern int GetMessageW(out MSG msg, IntPtr hwnd, uint filterMin, uint filterMax);
+    [LibraryImport("user32.dll")]
+    public static partial int GetMessageW(out MSG msg, IntPtr hwnd, uint filterMin, uint filterMax);
 
-    [DllImport("user32.dll")]
-    public static extern bool TranslateMessage(ref MSG msg);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr DispatchMessageW(ref MSG msg);
-
-    [DllImport("user32.dll")]
-    public static extern void PostQuitMessage(int exitCode);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    public static partial bool TranslateMessage(ref MSG msg);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern bool PostThreadMessageW(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr DispatchMessageW(ref MSG msg);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    public static partial void PostQuitMessage(int exitCode);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, ref LVHITTESTINFO lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern IntPtr SendMessageTimeoutW(
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostThreadMessageW(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW", SetLastError = true)]
+    public static partial IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW", SetLastError = true)]
+    public static partial int SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, ref LVHITTESTINFO lParam);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SendMessageTimeoutW(
         IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam,
         uint flags, uint timeoutMs, out IntPtr result);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr SendMessageTimeout(
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    public static partial IntPtr SendMessageTimeout(
         IntPtr hWnd,
         uint Msg,
         IntPtr wParam,
@@ -98,310 +138,368 @@ public static partial class User32
         out IntPtr lpdwResult);
 
     /// <summary>Fire-and-forget for cross-process targets — never blocks on a hung window.</summary>
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern bool SendNotifyMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SendNotifyMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     /// <summary>Window DPI — logged on attach; DPI scaling is where wallpaper layers usually break.</summary>
-    [DllImport("user32.dll")]
-    public static extern uint GetDpiForWindow(IntPtr hwnd);
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDpiForWindow(IntPtr hwnd);
 
-    [DllImport("user32.dll")]
-    public static extern uint GetDpiForSystem();
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDpiForSystem();
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern uint RegisterWindowMessageW(string message);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint RegisterWindowMessageW(string message);
 
-    [DllImport("user32.dll", EntryPoint = "RegisterWindowMessageW", CharSet = CharSet.Unicode)]
-    public static extern uint RegisterWindowMessage(string lpString);
+    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint RegisterWindowMessage(string lpString);
 
     // Window discovery / hierarchy
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr FindWindowW(string? className, string? windowName);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindWindowW(string? className, string? windowName);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr FindWindow(string? className, string? windowName);
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindWindow(string? className, string? windowName);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindWindowExW(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr GetDesktopWindow();
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetDesktopWindow();
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr GetShellWindow();
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetShellWindow();
 
-    [DllImport("user32.dll")]
-    public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
 
-    [DllImport("user32.dll")]
-    public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr SetParent(IntPtr child, IntPtr newParent);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr SetParent(IntPtr child, IntPtr newParent);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetParent(IntPtr hwnd);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetParent(IntPtr hwnd);
 
     // Per-thread DPI awareness. MonitorTracker pins these around enumeration.
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetThreadDpiAwarenessContext();
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetThreadDpiAwarenessContext();
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
     // Pseudo-handles (valid on any thread): UNAWARE=-1, SYSTEM_AWARE=-2, PER_MONITOR=-3, V2=-4.
     public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE = new(-3);
     public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new(-4);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetWindow(IntPtr hwnd, uint cmd);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern int GetClassNameW(IntPtr hwnd, StringBuilder buffer, int maxCount);
+    /// <summary>Window class name into a caller buffer. The source generator cannot marshal
+    /// <see cref="StringBuilder"/>, so the buffer is pinned and copied back by hand; the public
+    /// shape (and the classic "length excluding NUL, 0 on failure" result) is unchanged.</summary>
+    public static int GetClassNameW(IntPtr hwnd, StringBuilder buffer, int maxCount)
+    {
+        var chars = new char[Math.Max(maxCount, 1)];
+        int length = GetClassNameWCore(hwnd, chars, maxCount);
+        NativeString.CopyTo(buffer, chars, length);
+        return length;
+    }
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    public static int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount) =>
+        GetClassNameW(hWnd, lpClassName, nMaxCount);
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetClassNameWCore(IntPtr hwnd, [Out] char[] buffer, int maxCount);
 
-    [DllImport("user32.dll")]
-    public static extern bool IsWindow(IntPtr hwnd);
+    public static int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount)
+    {
+        var chars = new char[Math.Max(nMaxCount, 1)];
+        int length = GetWindowTextCore(hWnd, chars, nMaxCount);
+        NativeString.CopyTo(lpString, chars, length);
+        return length;
+    }
 
-    [DllImport("user32.dll")]
-    public static extern bool IsWindowVisible(IntPtr hwnd);
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetWindowTextCore(IntPtr hWnd, [Out] char[] lpString, int nMaxCount);
 
-    [DllImport("user32.dll")]
-    public static extern bool IsZoomed(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    public static extern bool IsIconic(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr SetActiveWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr WindowFromPoint(POINT pt);
-
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
+    public static partial bool IsWindow(IntPtr hwnd);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetCursorPos(out POINT point);
+    public static partial bool IsWindowVisible(IntPtr hwnd);
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SetCursorPos(int X, int Y);
+    public static partial bool IsZoomed(IntPtr hwnd);
 
-    [DllImport("user32.dll")]
-    public static extern int GetDoubleClickTime();
-
-    [DllImport("user32.dll")]
-    public static extern int GetSystemMetrics(int nIndex);
-
-    [DllImport("user32.dll")]
-    public static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool DragDetect(IntPtr hWnd, POINT pt);
+    public static partial bool IsIconic(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SetActiveWindow(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr WindowFromPoint(POINT pt);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out POINT point);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetCursorPos(int X, int Y);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetDoubleClickTime();
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetSystemMetrics(int nIndex);
+
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int vKey);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DragDetect(IntPtr hWnd, POINT pt);
 
     // Styles / position
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-    public static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    public static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr newLong);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr newLong);
 
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
-    public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    public static partial int GetWindowLong(IntPtr hWnd, int nIndex);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint pcrKey, out byte pbAlpha, out uint pdwFlags);
+    public static partial bool GetLayeredWindowAttributes(IntPtr hwnd, out uint pcrKey, out byte pbAlpha, out uint pdwFlags);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-    public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    public static partial int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    public static partial IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    [DllImport("user32.dll", EntryPoint = "GetClassLongW")]
-    public static extern int GetClassLong(IntPtr hWnd, int nIndex);
+    [LibraryImport("user32.dll", EntryPoint = "GetClassLongW")]
+    public static partial int GetClassLong(IntPtr hWnd, int nIndex);
 
-    [DllImport("user32.dll", EntryPoint = "SetClassLongW")]
-    public static extern int SetClassLong(IntPtr hWnd, int nIndex, int dwNewLong);
+    [LibraryImport("user32.dll", EntryPoint = "SetClassLongW")]
+    public static partial int SetClassLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
 
-    [DllImport("user32.dll")]
-    public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
-    [DllImport("user32.dll")]
-    public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetClientRect(IntPtr hwnd, out RECT rect);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern int MapWindowPoints(IntPtr from, IntPtr to, ref RECT rect, uint pointCount);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int MapWindowPoints(IntPtr from, IntPtr to, ref RECT rect, uint pointCount);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool UpdateLayeredWindow(
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UpdateLayeredWindow(
         IntPtr hwnd, IntPtr dstDc, ref POINT dst, ref SIZE size,
         IntPtr srcDc, ref POINT src, uint colorKey, ref BLENDFUNCTION blend, uint flags);
 
-    [DllImport("user32.dll")]
-    public static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InvalidateRect(IntPtr hwnd, IntPtr rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
 
     // Painting helpers
-    [DllImport("user32.dll")]
-    public static extern IntPtr BeginPaint(IntPtr hwnd, out PAINTSTRUCT ps);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr BeginPaint(IntPtr hwnd, out PAINTSTRUCT ps);
 
-    [DllImport("user32.dll")]
-    public static extern bool EndPaint(IntPtr hwnd, ref PAINTSTRUCT ps);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EndPaint(IntPtr hwnd, ref PAINTSTRUCT ps);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetDC(IntPtr hwnd);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetDC(IntPtr hwnd);
 
-    [DllImport("user32.dll")]
-    public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [LibraryImport("user32.dll")]
+    public static partial int ReleaseDC(IntPtr hwnd, IntPtr dc);
 
     // Monitors
-    [DllImport("user32.dll")]
-    public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFOEX info);
-
-    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetMonitorInfoEx(IntPtr hMonitor, ref MONITORINFOEX lpmi);
+    public static partial bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
 
-    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO monitorInfo);
+    public static partial bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFOEX info);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfoEx(IntPtr hMonitor, ref MONITORINFOEX lpmi);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO monitorInfo);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr MonitorFromRect(in RECT rect, uint flags);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr MonitorFromPoint(POINT pt, uint flags);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr MonitorFromRect(in RECT rect, uint flags);
 
     // WinEvent hooks
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr SetWinEventHook(
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr SetWinEventHook(
         uint eventMin, uint eventMax, IntPtr module, WinEventProc callback,
         uint processId, uint threadId, uint flags);
 
-    [DllImport("user32.dll")]
-    public static extern bool UnhookWinEvent(IntPtr hook);
-
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool UnhookWindowsHookEx(IntPtr hhk);
+    public static partial bool UnhookWinEvent(IntPtr hook);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnhookWindowsHookEx(IntPtr hhk);
 
     // Low-level hooks (declared manually: strongly-typed wrappers fight the raw
     // IntPtr-based callback signature we need).
-    [DllImport("user32.dll", EntryPoint = "SetWindowsHookExW")]
-    public static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW")]
+    public static partial IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
     // Timers
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern UIntPtr SetTimer(IntPtr hwnd, UIntPtr id, uint elapseMs, IntPtr callback);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial UIntPtr SetTimer(IntPtr hwnd, UIntPtr id, uint elapseMs, IntPtr callback);
 
-    [DllImport("user32.dll")]
-    public static extern bool KillTimer(IntPtr hwnd, UIntPtr id);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool KillTimer(IntPtr hwnd, UIntPtr id);
 
     // Menus (tray + context menus)
-    [DllImport("user32.dll")]
-    public static extern IntPtr CreatePopupMenu();
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr CreatePopupMenu();
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern bool AppendMenuW(IntPtr menu, uint flags, UIntPtr idOrSubmenu, string? text);
-
-    [DllImport("user32.dll")]
-    public static extern bool DestroyMenu(IntPtr menu);
-
-    [DllImport("user32.dll")]
-    public static extern int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpmParams);
-
-    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
-    public static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
-
-    [DllImport("user32.dll", EntryPoint = "SetCursor")]
-    public static extern IntPtr SetCursor(IntPtr hCursor);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr SetCapture(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ReleaseCapture();
+    public static partial bool AppendMenuW(IntPtr menu, uint flags, UIntPtr idOrSubmenu, string? text);
 
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT lpEventTrack);
+    public static partial bool DestroyMenu(IntPtr menu);
+
+    [LibraryImport("user32.dll")]
+    public static partial int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpmParams);
+
+    [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static partial IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SetCursor(IntPtr hCursor);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr SetCapture(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReleaseCapture();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool TrackMouseEvent(ref TRACKMOUSEEVENT lpEventTrack);
 
     // Keyboard injection
-    [DllImport("user32.dll")]
-    public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [LibraryImport("user32.dll")]
+    public static partial void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
     // Misc
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern bool SystemParametersInfoW(uint action, uint uiParam, IntPtr pvParam, uint winIni);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern bool SystemParametersInfoW(uint action, uint uiParam, StringBuilder pvParam, uint winIni);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern int MessageBoxW(IntPtr hwnd, string text, string caption, uint type);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr LoadCursorW(IntPtr instance, IntPtr cursorName);
-
-    [DllImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool DestroyIcon(IntPtr hIcon);
+    public static partial bool SystemParametersInfoW(uint action, uint uiParam, IntPtr pvParam, uint winIni);
+
+    /// <summary><c>SystemParametersInfoW</c> with a writable string buffer (used by the
+    /// wallpaper-path query). The pinned buffer must be <paramref name="uiParam"/> characters —
+    /// that is the size the API is told it may write.</summary>
+    public static bool SystemParametersInfoW(uint action, uint uiParam, StringBuilder pvParam, uint winIni)
+    {
+        int capacity = (int)uiParam;
+        var buffer = new char[Math.Max(capacity, 1)];
+        bool result = SystemParametersInfoWBuffer(action, uiParam, buffer, winIni);
+        if (result)
+        {
+            NativeString.CopyTo(pvParam, buffer, capacity);
+        }
+
+        return result;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SystemParametersInfoWBuffer(uint action, uint uiParam, [Out] char[] pvParam, uint winIni);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int MessageBoxW(IntPtr hwnd, string text, string caption, uint type);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr LoadCursorW(IntPtr instance, IntPtr cursorName);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyIcon(IntPtr hIcon);
 
     // Power-setting notifications (RegisterPowerSettingNotification).
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid powerSettingGuid, int flags);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid powerSettingGuid, int flags);
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
+    public static partial bool UnregisterPowerSettingNotification(IntPtr handle);
 
     /// <summary>GDI (0) / USER (1) handle count for a process. The 10k-per-process GDI
     /// quota makes this the handle-leak counterpart to private bytes: climbing GDI with
     /// flat managed heap names an HBITMAP/HICON/DC leak; flat GDI with climbing private
     /// bytes points at driver mappings or pools instead.</summary>
-    [DllImport("user32.dll")]
-    public static extern uint GetGuiResources(IntPtr hProcess, uint uiFlags);
+    [LibraryImport("user32.dll")]
+    public static partial uint GetGuiResources(IntPtr hProcess, uint uiFlags);
 
     /// <summary>
     /// Translates a virtual key into characters for the ACTIVE keyboard layout.
@@ -418,8 +516,8 @@ public static partial class User32
     /// means the layout changed - both are "no character", never an error to surface.
     /// </para>
     /// </remarks>
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern int ToUnicodeEx(
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int ToUnicodeEx(
         uint virtualKey,
         uint scanCode,
         [In] byte[] keyboardState,
@@ -429,11 +527,11 @@ public static partial class User32
         IntPtr keyboardLayout);
 
     /// <summary>Keyboard layout for the calling thread, the <c>hkl</c> that <see cref="ToUnicodeEx"/> expects.</summary>
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetKeyboardLayout(uint threadId);
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetKeyboardLayout(uint threadId);
 
     /// <summary>Current keyboard state, 256 bytes: shift/caps/numlock plus the pressed keys.</summary>
-    [DllImport("user32.dll")]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetKeyboardState(byte[] keyboardState);
+    public static partial bool GetKeyboardState([Out] byte[] keyboardState);
 }

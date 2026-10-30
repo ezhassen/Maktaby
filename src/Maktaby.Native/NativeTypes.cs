@@ -1,9 +1,12 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace Maktaby.Native;
 
-/// <summary>Shared blittable Win32 types. Single canonical home for every native struct used by
-/// Maktaby, Maktaby.LiveWallpaper and Maktaby.Shared — hand-rolled DllImport only.</summary>
+/// <summary>Shared Win32 types. Single canonical home for every native struct used by
+/// Maktaby, Maktaby.LiveWallpaper and Maktaby.Shared — hand-rolled LibraryImport only. The few
+/// structs that are not blittable carry a <c>[NativeMarshalling]</c> attribute pointing at the
+/// generated marshaller in NativeMarshallers.cs, so their public shape stays unchanged.</summary>
 
 [StructLayout(LayoutKind.Sequential)]
 public struct POINT
@@ -78,6 +81,7 @@ public struct WNDCLASSEX
     public IntPtr IconSm;
 }
 
+[NativeMarshalling(typeof(MONITORINFOEXMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct MONITORINFOEX
 {
@@ -115,6 +119,7 @@ public struct NOTIFYICONIDENTIFIER
     public Guid GuidItem;
 }
 
+[NativeMarshalling(typeof(OPENFILENAMEMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct OPENFILENAME
 {
@@ -212,6 +217,7 @@ public struct IO_COUNTERS
 }
 
 /// <summary>SHFILEINFO for SHGetFileInfo.</summary>
+[NativeMarshalling(typeof(SHFILEINFOWMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct SHFILEINFOW
 {
@@ -249,6 +255,7 @@ public enum SEE_MASK : uint
 }
 
 /// <summary>Used by ShellExecuteEx to launch a shell item by PIDL.</summary>
+[NativeMarshalling(typeof(SHELLEXECUTEINFOMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct SHELLEXECUTEINFO
 {
@@ -269,6 +276,7 @@ public struct SHELLEXECUTEINFO
     public IntPtr hProcess;
 }
 
+[NativeMarshalling(typeof(SHFILEOPSTRUCTMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct SHFILEOPSTRUCT
 {
@@ -305,6 +313,7 @@ public struct TRACKMOUSEEVENT
     public uint dwHoverTime;
 }
 
+[NativeMarshalling(typeof(PAINTSTRUCTMarshaller))]
 [StructLayout(LayoutKind.Sequential)]
 public struct PAINTSTRUCT
 {
@@ -347,6 +356,7 @@ public enum SHCNE : int
 
 /// <summary>Toolhelp32 process snapshot entry (Process32FirstW/NextW). Only the PID,
 /// parent PID and exe name are consumed; the rest keeps the layout blittable.</summary>
+[NativeMarshalling(typeof(PROCESSENTRY32WMarshaller))]
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct PROCESSENTRY32W
 {

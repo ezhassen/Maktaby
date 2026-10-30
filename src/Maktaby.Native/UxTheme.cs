@@ -2,14 +2,16 @@ using System.Runtime.InteropServices;
 
 namespace Maktaby.Native;
 
-public static class UxTheme
+public static partial class UxTheme
 {
-    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-    public static extern int SetWindowTheme(IntPtr hwnd, string? pszSubAppName, string? pszSubIdList);
+    [LibraryImport("uxtheme.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SetWindowTheme(IntPtr hwnd, string? pszSubAppName, string? pszSubIdList);
 
-    [DllImport("uxtheme.dll", EntryPoint = "#135", CharSet = CharSet.Unicode)]
-    public static extern int SetPreferredAppMode(int preferredAppMode);
+    /// <summary>Undocumented ordinal 135 — the preferred-app-mode switch used by WPF-UI.</summary>
+    [LibraryImport("uxtheme.dll", EntryPoint = "#135")]
+    public static partial int SetPreferredAppMode(int preferredAppMode);
 
-    [DllImport("uxtheme.dll", EntryPoint = "#136", CharSet = CharSet.Unicode)]
-    public static extern int FlushMenuThemes();
+    /// <summary>Undocumented ordinal 136, companion to <see cref="SetPreferredAppMode"/>.</summary>
+    [LibraryImport("uxtheme.dll", EntryPoint = "#136")]
+    public static partial int FlushMenuThemes();
 }

@@ -2,12 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace Maktaby.Native;
 
-public static class PsApi
+public static partial class PsApi
 {
-    [DllImport("psapi.dll")]
-    public static extern int EmptyWorkingSet(IntPtr hProcess);
+    [LibraryImport("psapi.dll")]
+    public static partial int EmptyWorkingSet(IntPtr hProcess);
 
-    [DllImport("psapi.dll", SetLastError = true)]
+    [LibraryImport("psapi.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetProcessMemoryInfo(IntPtr hProcess, out PROCESS_MEMORY_COUNTERS_EX2 ppsmemCounters, uint cb);
+    public static partial bool GetProcessMemoryInfo(IntPtr hProcess, out PROCESS_MEMORY_COUNTERS_EX2 ppsmemCounters, uint cb);
 }

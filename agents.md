@@ -10,8 +10,10 @@ Follow it to keep the architecture clean and the build green.
 - **Never** put WPF, Win32 P/Invoke, or Shell COM code in the `Core` project folders.
   Core may only define models, interfaces, and pure-.NET service implementations.
 - **Never** scatter `DllImport` / P/Invoke declarations outside the shared `Maktaby.Native`
-  project. Add new native APIs there (hand-rolled `[DllImport]`, never `LibraryImport` for structs
-  the source generator can't marshal, and never CsWin32 — the repo does not use it). Call them
+  project. Add new native APIs there as `[LibraryImport]` (never `[DllImport]`, never CsWin32 —
+  the repo does not use it): the project is `IsTrimmable`, so a `DllImport` there is a trimming
+  regression, not just a style issue. A struct the generator can't marshal gets a
+  `[NativeMarshalling]` marshaller in `NativeMarshallers.cs`, not a `DllImport`. Call them
   from `Win32APIs/Services` (UI) or directly where the engine already does, converting to Core
   geometry types (`RectD`, `PointD`, `SizeD`) at the boundary.
 - **Never** create a Window or native handle per `BoxItem`. A Box is one control/window
@@ -174,10 +176,26 @@ Follow it to keep the architecture clean and the build green.
 
  1. Declare it by hand in the shared `Maktaby.Native` project (`User32`/`Kernel32`/`Shell32`/… by
     owning DLL; structs in `NativeTypes.cs`, constants in `Win32Constants.cs`, callbacks in
-    `NativeDelegates.cs`, desktop-layer core in `Desktop/DesktopLayerHostBase.cs`). Use `[DllImport]`
-    (NOT `LibraryImport` — the source generator can't marshal structs like `SHFILEINFOW`), plain
-    `IntPtr` handles, and `Maktaby.Native` geometry types (`RECT`, `POINT`, `SIZE`). `Maktaby.Native`
-    takes no dependencies except Serilog (layer lifecycle logging only).
+    `NativeDelegates.cs`, desktop-layer core in `Desktop/DesktopLayerHostBase.cs`). Use
+    `[LibraryImport]` on a `partial` type, plain `IntPtr` handles, and `Maktaby.Native` geometry
+    types (`RECT`, `POINT`, `SIZE`). `Maktaby.Native` takes no dependencies except Serilog (layer
+    lifecycle logging only). Marshalling that the generator cannot express is handled, in order
+    of preference, by a `[NativeMarshalling]` marshaller in `NativeMarshallers.cs` (non-blittable
+    structs: `WNDCLASSEX`, `MONITORINFOEX`, `OPENFILENAME`, `SHFILEINFO`, `SHELLEXECUTEINFO`,
+    `SHFILEOPSTRUCT`, `PAINTSTRUCT`, `PROCESSENTRY32W`) or by a thin wrapper that pins a `char[]`
+    and keeps the public `StringBuilder` shape (`GetClassName`, `GetWindowText`,
+    `SHGetPathFromIDListW`, `SystemParametersInfoW`). Keep these in mind:
+    - The generated code is **exact-spelling**: name the real export (`EntryPoint = "…W"`), because
+      `[LibraryImport]` does not append A/W like `DllImport` with `CharSet` did. When both `X` and
+      `XW` exist, the old `DllImport(CharSet = Unicode)` called `XW`, so map it to `XW`.
+    - Every `bool` needs an explicit `[MarshalAs(UnmanagedType.Bool)]` (`[return: …]` for returns);
+      the generator refuses unannotated `bool`.
+    - COM interface out-params (`out IShellItem`) are unsupported: return `IntPtr` from the import
+      and wrap it with `Marshal.GetObjectForIUnknown` + `Marshal.Release` (see `WrapComObject` in
+      `Shell32.cs`).
+    - Re-running the checks: the migration was verified by reflecting over the generated imports and
+      resolving every entry point, comparing `Marshal.SizeOf` against each marshaller's native
+      mirror, and calling the marshalled APIs live. Do the same for new interop.
  2. The thin, named wrapper `Win32APIs/NativeMethods/Win32Apis.cs` re-exposes exactly the APIs
     the UI uses, so every native call in the codebase goes through `Win32Apis` and never P/Invoke
     directly. The engine calls `Maktaby.Native` directly.

@@ -2,10 +2,11 @@ using System.Runtime.InteropServices;
 
 namespace Maktaby.Native;
 
-public static class ComDlg32
+public static partial class ComDlg32
 {
-    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern bool GetOpenFileNameW(ref OPENFILENAME ofn);
+    [LibraryImport("comdlg32.dll", EntryPoint = "GetOpenFileNameW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetOpenFileNameW(ref OPENFILENAME ofn);
 
     public const uint OFN_FILEMUSTEXIST = 0x00001000;
     public const uint OFN_PATHMUSTEXIST = 0x00000800;

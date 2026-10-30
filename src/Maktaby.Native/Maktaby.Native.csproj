@@ -9,7 +9,17 @@
 		<Description>Native Win32 and shell interop for Maktaby.</Description>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
-		<IsTrimmable>false</IsTrimmable>
+		<!-- Trimming-ready: every native declaration is [LibraryImport] (source-generated, trim
+		     safe) and no API shape here relies on reflection. Enabling IsTrimmable also turns on
+		     the trim analyzer, so a new reflection-based or marshalling-heavy API fails the build.
+		     Note: the SYSLIB1054 "use LibraryImport instead of DllImport" analyzer is not shipped
+		     with SDK 10.0.402 (checked: no such analyzer in the SDK or the ref pack), so a
+		     leftover [DllImport] is not reported by the compiler - keep the project DllImport-free
+		     by hand. A trimmed *consumer* that uses the Shell COM helpers (IShellItem & co.) must
+		     set <BuiltInComInteropSupport>true</BuiltInComInteropSupport>: the RCWs need built-in
+		     COM, which the trimmer disables by default (verified: without it the COM calls throw
+		     NotSupportedException). -->
+		<IsTrimmable>true</IsTrimmable>
 		<EnableAot>false</EnableAot>
 	</PropertyGroup>
 

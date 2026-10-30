@@ -3,90 +3,154 @@ using System.Text;
 
 namespace Maktaby.Native;
 
-public static class Shell32
+public static partial class Shell32
 {
     /// <summary>
     /// Tells the shell which AppUserModelID this process owns. Without it, Windows 10/11
     /// attributes notifications to the shell itself and frequently drops them, so an update
     /// toast never appears.
     /// </summary>
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = false)]
-    public static extern int SetCurrentProcessExplicitAppUserModelID(string? appID);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SetCurrentProcessExplicitAppUserModelID(string? appID);
 
-    [DllImport("shell32.dll")]
-    public static extern int SHQueryUserNotificationState(out int state);
+    [LibraryImport("shell32.dll")]
+    public static partial int SHQueryUserNotificationState(out int state);
 
     // QUNS values
     public const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int SHGetFileInfo(
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetFileInfoW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SHGetFileInfo(
         string? pszPath,
         uint dwFileAttributes,
         ref SHFILEINFOW psfi,
         uint cbFileInfo,
         uint uFlags);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "SHGetFileInfo")]
-    public static extern int SHGetFileInfoPidl(
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetFileInfoW", SetLastError = true)]
+    public static partial int SHGetFileInfoPidl(
         IntPtr pidl,
         uint dwFileAttributes,
         ref SHFILEINFOW psfi,
         uint cbFileInfo,
         uint uFlags);
 
-    [DllImport("shell32.dll")]
-    public static extern IntPtr ILCombine(IntPtr pidl1, IntPtr pidl2);
+    [LibraryImport("shell32.dll")]
+    public static partial IntPtr ILCombine(IntPtr pidl1, IntPtr pidl2);
 
-    [DllImport("shell32.dll")]
-    public static extern void ILFree(IntPtr pidl);
+    [LibraryImport("shell32.dll")]
+    public static partial void ILFree(IntPtr pidl);
 
-[DllImport("shell32.dll")]
-    public static extern int SHGetSpecialFolderLocation(IntPtr hwndOwner, int csidl, out IntPtr ppidl);
+    [LibraryImport("shell32.dll")]
+    public static partial int SHGetSpecialFolderLocation(IntPtr hwndOwner, int csidl, out IntPtr ppidl);
 
     /// <summary>Filesystem path for a PIDL, or a zero HRESULT with an empty buffer when the item has
     /// none - the Recycle Bin is the documented case, which is why shell items carry a PIDL.</summary>
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    public static extern int SHGetPathFromIDListW(IntPtr pidl, StringBuilder pszPath);
+    /// <remarks>The native call takes a <c>WCHAR[MAX_PATH]</c> buffer. The source generator has no
+    /// <see cref="StringBuilder"/> marshalling, so this wrapper keeps the public shape: a pinned
+    /// buffer is passed to the generated import and the result copied back.</remarks>
+    public static int SHGetPathFromIDListW(IntPtr pidl, StringBuilder pszPath)
+    {
+        int capacity = Math.Max(pszPath.Capacity, MaxPath);
+        var buffer = new char[capacity];
+        int result = SHGetPathFromIDListWCore(pidl, buffer, capacity);
+        if (result != 0)
+        {
+            NativeString.CopyTo(pszPath, buffer, capacity);
+        }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern bool ShellExecuteEx(ref SHELLEXECUTEINFO lpExecInfo);
+        return result;
+    }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private const int MaxPath = 260;
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetPathFromIDListW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHGetPathFromIDListWCore(IntPtr pidl, [Out] char[] pszPath, int cchPath);
+
+    [LibraryImport("shell32.dll", EntryPoint = "ShellExecuteExW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SHObjectProperties(IntPtr hwnd, int shopObject, string pszObject, string? pszPage);
+    public static partial bool ShellExecuteEx(ref SHELLEXECUTEINFO lpExecInfo);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int SHFileOperationW(ref SHFILEOPSTRUCT lpFileOp);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SHObjectProperties(IntPtr hwnd, int shopObject, string pszObject, string? pszPage);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER identifier, out RECT iconLocation);
+    [LibraryImport("shell32.dll", EntryPoint = "SHFileOperationW", SetLastError = true)]
+    public static partial int SHFileOperationW(ref SHFILEOPSTRUCT lpFileOp);
 
-    [DllImport("shell32.dll")]
-    public static extern int SHGetDesktopFolder(out IShellFolder ppshf);
+    [LibraryImport("shell32.dll", SetLastError = true)]
+    public static partial int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER identifier, out RECT iconLocation);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    public static extern int SHCreateItemFromIDList(IntPtr pidl, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
+    /// <remarks>Classic <c>[ComImport]</c> interfaces cannot be marshalled by the source generator,
+    /// so the import returns a raw <c>void*</c> and the RCW is created here. <see cref="Marshal.GetObjectForIUnknown"/>
+    /// takes its own reference, which is why the raw pointer is released immediately: the resulting
+    /// runtime callable wrapper then owns exactly the reference the API handed back, as with DllImport.</remarks>
+    public static int SHGetDesktopFolder(out IShellFolder ppshf)
+    {
+        int hr = SHGetDesktopFolderCore(out IntPtr ppv);
+        ppshf = hr == 0 ? WrapComObject<IShellFolder>(ppv) : null!;
+        return hr;
+    }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    public static extern int SHCreateItemFromParsingName(
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetDesktopFolder")]
+    private static partial int SHGetDesktopFolderCore(out IntPtr ppshf);
+
+    public static int SHCreateItemFromIDList(IntPtr pidl, in Guid riid, out IShellItem ppv)
+    {
+        int hr = SHCreateItemFromIDListCore(pidl, in riid, out IntPtr raw);
+        ppv = hr == 0 ? WrapComObject<IShellItem>(raw) : null!;
+        return hr;
+    }
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHCreateItemFromIDList")]
+    private static partial int SHCreateItemFromIDListCore(IntPtr pidl, in Guid riid, out IntPtr ppv);
+
+    public static int SHCreateItemFromParsingName(
         string pszPath,
         IntPtr pbc,
-        [MarshalAs(UnmanagedType.LPStruct)] Guid riid,
-        out IShellItem ppv);
+        in Guid riid,
+        out IShellItem ppv)
+    {
+        int hr = SHCreateItemFromParsingNameCore(pszPath, pbc, in riid, out IntPtr raw);
+        ppv = hr == 0 ? WrapComObject<IShellItem>(raw) : null!;
+        return hr;
+    }
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHCreateItemFromParsingName", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHCreateItemFromParsingNameCore(
+        string pszPath,
+        IntPtr pbc,
+        in Guid riid,
+        out IntPtr ppv);
 
     /// <summary>Asks the shell for the image factory itself. Casting an <see cref="IShellItem"/> to
     /// another interface is not reliable - the shell's item for a parsing name does not always answer
     /// the QueryInterface - so the wanted interface is requested up front.</summary>
-    [DllImport("shell32.dll", EntryPoint = "SHCreateItemFromParsingName", CharSet = CharSet.Unicode)]
-    public static extern int SHCreateItemFromParsingNameFactory(
+    public static int SHCreateItemFromParsingNameFactory(
         string pszPath,
         IntPtr pbc,
-        [MarshalAs(UnmanagedType.LPStruct)] Guid riid,
-        out IShellItemImageFactory ppv);
+        in Guid riid,
+        out IShellItemImageFactory ppv)
+    {
+        int hr = SHCreateItemFromParsingNameCore(pszPath, pbc, in riid, out IntPtr raw);
+        ppv = hr == 0 ? WrapComObject<IShellItemImageFactory>(raw) : null!;
+        return hr;
+    }
 
-    [DllImport("shell32.dll")]
-    public static extern int SHGetIDListFromObject(IntPtr punk, out IntPtr ppidl);
+    private static T WrapComObject<T>(IntPtr raw) where T : class
+    {
+        if (raw == IntPtr.Zero)
+        {
+            return null!;
+        }
+
+        var result = (T)Marshal.GetObjectForIUnknown(raw);
+        Marshal.Release(raw);
+        return result;
+    }
+
+    [LibraryImport("shell32.dll")]
+    public static partial int SHGetIDListFromObject(IntPtr punk, out IntPtr ppidl);
 
     public static readonly Guid IID_IShellItem = new("43826D1E-E718-42EE-BC55-A1E261C37BFE");
     public static readonly Guid IID_IShellItemImageFactory = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");
@@ -95,8 +159,8 @@ public static class Shell32
 
     // --- Shell change notifications (desktop watcher) ---
 
-    [DllImport("shell32.dll")]
-    public static extern uint SHChangeNotifyRegister(
+    [LibraryImport("shell32.dll")]
+    public static partial uint SHChangeNotifyRegister(
         IntPtr hwnd,
         SHCNRF fSources,
         SHCNE fEvents,
@@ -104,18 +168,18 @@ public static class Shell32
         int cEntries,
         ref SHChangeNotifyEntry pshcne);
 
-    [DllImport("shell32.dll")]
+    [LibraryImport("shell32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SHChangeNotifyDeregister(uint ulID);
+    public static partial bool SHChangeNotifyDeregister(uint ulID);
 
-    [DllImport("shell32.dll")]
-    public static extern IntPtr SHChangeNotification_Lock(
+    [LibraryImport("shell32.dll")]
+    public static partial IntPtr SHChangeNotification_Lock(
         IntPtr hChange,
         uint dwProcessId,
         out IntPtr pppidl,
         out int lEvent);
 
-    [DllImport("shell32.dll")]
+    [LibraryImport("shell32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SHChangeNotification_Unlock(IntPtr hLock);
+    public static partial bool SHChangeNotification_Unlock(IntPtr hLock);
 }
