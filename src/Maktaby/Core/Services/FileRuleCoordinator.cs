@@ -25,6 +25,18 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
     private readonly IFileOperationService _fileOps;
     private readonly Action _save;
 
+    /// <summary>
+    /// How long a removed item's placement is remembered. An app update deletes and re-creates its
+    /// shortcut within moments; the window only has to outlive that gap. Kept short on purpose: a
+    /// same-named item that appears later is a new item and belongs to the rules.
+    /// </summary>
+    private static readonly long RestoreWindowMs = (long)TimeSpan.FromMinutes(1).TotalMilliseconds;
+
+    /// <summary>A box slot an item was removed from, kept briefly to undo a delete+create pair.</summary>
+    private sealed record RemovedPlacement(BoxItem Item, Guid BoxId, int Index, long RemovedAt);
+
+    private readonly List<RemovedPlacement> _recentlyRemoved = new();
+
     public FileRuleCoordinator(
         IShellWatcherService watcher,
         IRuleService rules,
@@ -71,6 +83,14 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
             return;
         }
 
+        // An app update replaces its shortcut by deleting and re-creating it. Put the fresh item back
+        // in the slot its predecessor was removed from instead of routing it by rule (normally the
+        // default box) - the user never moved it.
+        if (RestoreRemovedPlacement(item))
+        {
+            return;
+        }
+
         var targetId = _rules.MatchTargetBoxId(Path.GetFileName(item.Path));
         if (targetId is null)
         {
@@ -99,6 +119,16 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
             return;
         }
 
+        // A delete is only real once the path is gone. An app update replaces its shortcut by
+        // deleting and re-creating it, and the notifications can arrive out of order (create
+        // first): if the path exists again, keep the tracked entry where it is.
+        if (File.Exists(item.Path) || Directory.Exists(item.Path))
+        {
+            return;
+        }
+
+        PruneRemovedPlacements();
+
         bool changed = false;
         foreach (var box in _boxService.GetBoxes())
         {
@@ -110,6 +140,9 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
             var existing = box.Items.FirstOrDefault(i => BoxItem.RefersToSame(i, item));
             if (existing != null)
             {
+                // Remember the exact slot: when the item is re-created (shortcut replacement) it is
+                // restored here rather than appended to whatever box the rules pick.
+                _recentlyRemoved.Add(new RemovedPlacement(existing, box.Id, box.Items.IndexOf(existing), Environment.TickCount64));
                 box.Items.Remove(existing);
                 changed = true;
             }
@@ -141,6 +174,65 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
         {
             // Icon freshness is never worth failing a delete over.
         }
+    }
+
+    private void PruneRemovedPlacements()
+    {
+        long now = Environment.TickCount64;
+        _recentlyRemoved.RemoveAll(p => now - p.RemovedAt > RestoreWindowMs);
+    }
+
+    /// <summary>
+    /// Puts a just re-created item back where its predecessor was removed from.
+    /// </summary>
+    /// <remarks>
+    /// Matches by shell identity first (same path or PIDL) and by display name after that, because a
+    /// replaced shortcut can come back under a slightly different file name. On a match the tracked
+    /// entry is re-inserted at its old index, adopting the new item's shell identity (a replaced
+    /// shortcut has a new PIDL, and the icon resolves through it) while keeping its id and layout
+    /// hints.
+    /// </remarks>
+    /// <returns>True when the item was restored and must not be routed by rule.</returns>
+    private bool RestoreRemovedPlacement(BoxItem item)
+    {
+        PruneRemovedPlacements();
+
+        RemovedPlacement? match = null;
+        foreach (var placement in _recentlyRemoved)
+        {
+            bool same = BoxItem.RefersToSame(placement.Item, item) ||
+                        (!string.IsNullOrEmpty(placement.Item.DisplayName) &&
+                         string.Equals(placement.Item.DisplayName, item.DisplayName, StringComparison.OrdinalIgnoreCase));
+            if (same)
+            {
+                match = placement;
+                break;
+            }
+        }
+
+        if (match is null)
+        {
+            return false;
+        }
+
+        _recentlyRemoved.Remove(match);
+
+        var box = _boxService.GetBox(match.BoxId);
+        if (box is null || box.BoxType != BoxType.DesktopItems)
+        {
+            return false;
+        }
+
+        match.Item.Pidl = item.Pidl ?? match.Item.Pidl;
+        if (!string.IsNullOrEmpty(item.DisplayName))
+        {
+            match.Item.DisplayName = item.DisplayName;
+        }
+        match.Item.ItemType = item.ItemType;
+
+        box.Items.Insert(Math.Clamp(match.Index, 0, box.Items.Count), match.Item);
+        _save();
+        return true;
     }
 
     private bool AlreadyTracked(BoxItem item)
