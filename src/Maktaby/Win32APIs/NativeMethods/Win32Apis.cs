@@ -1313,6 +1313,14 @@ internal static class Win32Apis
         // excludes it permanently.
         MakeToolWindow(hwnd);
 
+        // Windows 11 treats any borderless (WS_POPUP, no caption) window that covers its monitor
+        // as a "full-screen app" and auto-enables Do Not Disturb (Focus Assist). The surface is
+        // exactly that shape, so claim a caption in the STYLE bits to opt out of that heuristic,
+        // while WM_NCCALCSIZE in DesktopSurface keeps it visually borderless (no caption/title bar
+        // is actually rendered). The bit is what the shell keys on; rendering follows our hook.
+        int style = User32.GetWindowLong(hwnd, GWL_STYLE);
+        User32.SetWindowLong(hwnd, GWL_STYLE, style | (int)WS_CAPTION);
+
         // Hit-test + activate: surface is hit-testable (#01000000) and now activatable so any
         // click deactivates Start Menu reliably (also covers hidden-icons where PostMessage to hidden
         // list-view does not dismiss shell). Previous WS_EX_NOACTIVATE avoided focus war (~10ms

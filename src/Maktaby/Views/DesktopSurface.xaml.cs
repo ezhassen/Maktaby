@@ -319,6 +319,17 @@ public sealed partial class DesktopSurface : Window
             return IntPtr.Zero;
         }
 
+        if (msg == (int)Win32Constants.WM_NCCALCSIZE)
+        {
+            // Keep the window visually borderless even though the STYLE bits now claim a caption
+            // (see Win32Apis.GlueToDesktopSurface): returning 0 makes the client area equal the
+            // whole window rect, so DWM draws no title bar / borders. The caption bit is only there
+            // to stop Windows 11 classifying this full-screen-shaped surface as a fullscreen app
+            // (which auto-enables Do Not Disturb).
+            handled = true;
+            return IntPtr.Zero;
+        }
+
         if (msg == WM_NCHITTEST)
         {
             // Always claim the hit (HTCLIENT). The old HTTRANSPARENT-on-right-button trick cannot work:

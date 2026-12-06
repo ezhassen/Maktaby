@@ -13,6 +13,8 @@ public static class Win32Constants
     public const uint WS_CLIPSIBLINGS = 0x04000000;
     public const int WS_MAXIMIZEBOX = 0x00010000;
     public const int WS_MINIMIZEBOX = 0x00020000;
+    public const int WS_CAPTION = 0x00C00000;
+    public const int WS_BORDER = 0x00800000;
 
     // Extended styles
     public const uint WS_EX_LAYERED = 0x00080000;
@@ -54,6 +56,7 @@ public static class Win32Constants
     public const uint GW_CHILD = 5;
 
     // Messages
+    public const uint WM_NCCALCSIZE = 0x0083;
     public const uint WM_QUIT = 0x0012;
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_PAINT = 0x000F;
