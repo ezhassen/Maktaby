@@ -50,6 +50,7 @@ matches the task.
 | [`plans/native-widget-localization.md`](plans/native-widget-localization.md) | proposal | 2026-10-12 | Localizing native widgets or changing the WidgetSdk localization API |
 | [`plans/release-multilang-multiarch.md`](plans/release-multilang-multiarch.md) | implemented (QA pending) | 2026-10-14 | Changing `build.ps1`, `installer.iss`, `release.yml`, asset naming, updater selection, Arabic website |
 | [`plans/update-checker.md`](plans/update-checker.md) | implemented (QA pending) | 2026-10-02 | Changing the in-app update checker, channels, download/verification or prompt |
+| [`plans/widget-ai-assistant.md`](plans/widget-ai-assistant.md) | in-progress (preview) | 2026-12-07 | Adding or changing the in-app AI widget assistant, provider settings, agent tools or widget drafts |
 | [`plans/performance-investigations.md`](plans/performance-investigations.md) | reference | 2026-10-29 | Startup, icon, folder-portal, snapshot or build-size performance; whether an optimization was already measured |
 | [`plans/startup-performance.md`](plans/startup-performance.md) | in-progress | 2026-10-23 | Startup time, splash/loading dialog, startup profiling, UI-thread work |
 | [`plans/memory-improvements.md`](plans/memory-improvements.md) | reference | 2026-10-24 | Memory usage, icon/preload retention, hidden widget resources, folder-portal virtualization |

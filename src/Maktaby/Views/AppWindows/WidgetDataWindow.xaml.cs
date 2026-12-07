@@ -3,6 +3,7 @@ using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
 using Maktaby.Helpers;
 using Maktaby.Views.Containers;
+using Maktaby.WPFServices;
 using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Highlighting.Xshd;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,7 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
     private readonly string? _originalSlug;
     private readonly bool _isNew;
     private readonly DispatcherTimer _debounce;
+    private readonly ViewModels.WidgetAiViewModel _ai;
     private WebWidgetControl? _previewControl;
 
     /// <summary>Parameterless for the VS/Blend designer (delegates to new-widget mode).</summary>
@@ -42,6 +44,12 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
         // Designer: no services — display content comes from the design factory binding.
         _svc = HelperUI.IsInDesignMode ? null! : App.Services.GetRequiredService<IWebWidgetService>();
         _dialogs = HelperUI.IsInDesignMode ? null! : App.Services.GetRequiredService<IDialogService>();
+        _ai = HelperUI.IsInDesignMode
+            ? null!
+            : new ViewModels.WidgetAiViewModel(
+                App.Services.GetRequiredService<IWidgetAgent>(),
+                App.Services.GetRequiredService<IAiKeyStore>(),
+                App.Services.GetRequiredService<ISettingsService>());
         _originalSlug = slug;
         _isNew = isNew;
         // Duplicate answers come from the service (new mode only — edit mode disables
@@ -56,6 +64,7 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
             _vm.LoadSampleData();
             return;
         }
+        AiPanel.Initialize(_ai);
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); RefreshPreview(); };
         Loaded += OnLoaded;
@@ -106,6 +115,35 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
         // until Save. Validation itself always runs explicitly in Save_Click.
         if (!_isNew) { try { _vm.Validate(); } catch { } }
         RefreshPreview();
+        _ai.AttachTools(
+            new WebWidgetAgentTools(_vm, () => _previewControl, RefreshPreview),
+            WebWidgetAgentTools.BuildSystemPrompt(_originalSlug));
+        _ai.PreviewProvider = CapturePreviewForAgentAsync;
+    }
+
+    /// <summary>Refreshes the web preview and hands the agent either its render issues or a
+    /// screenshot of what is actually shown.</summary>
+    private async Task<ViewModels.PreviewCapture> CapturePreviewForAgentAsync()
+    {
+        if (_previewControl is null)
+        {
+            return new ViewModels.PreviewCapture { Issues = new[] { "The preview is not ready yet." } };
+        }
+
+        RefreshPreview();
+        bool loaded = await _previewControl.WaitForCurrentLoadAsync(TimeSpan.FromSeconds(10));
+        IReadOnlyList<string> issues = loaded
+            ? _previewControl.GetRenderIssues()
+            : new[] { "Preview did not finish loading within 10 seconds." };
+        if (issues.Count > 0)
+        {
+            return new ViewModels.PreviewCapture { Issues = issues };
+        }
+
+        var png = await _previewControl.CapturePreviewPngAsync();
+        return png is null
+            ? new ViewModels.PreviewCapture { Issues = new[] { "The preview could not be captured (WebView2 is not running)." } }
+            : new ViewModels.PreviewCapture { ImagePng = png };
     }
 
     private void ThemeSwitchBox_Changed(object sender, RoutedEventArgs e) => _debounce.Start();
@@ -313,6 +351,7 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
     {
         try { ApplicationThemeManager.Changed -= OnAppThemeChanged; } catch { }
         try { _debounce.Stop(); } catch { }
+        try { AiPanel.Detach(); } catch { }
         try { _previewControl?.CleanupForShutdown(); } catch { }
         try { PreviewHost.Content = null; } catch { }
         base.OnClosed(e);

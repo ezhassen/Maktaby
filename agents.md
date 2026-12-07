@@ -54,6 +54,7 @@ pwsh .ai/scripts/check-docs.ps1              # after adding or moving docs
 | Docs, plans, OpenCode setup | [`.ai/guides/agent-docs-workflow.md`](.ai/guides/agent-docs-workflow.md) |
 | Localization (app or native widgets) | [`.ai/plans/localization.md`](.ai/plans/localization.md) + [`.ai/plans/native-widget-localization.md`](.ai/plans/native-widget-localization.md) |
 | Update checker/channels | [`.ai/plans/update-checker.md`](.ai/plans/update-checker.md) |
+| AI widget assistant (preview), provider settings, agent tools | [`.ai/plans/widget-ai-assistant.md`](.ai/plans/widget-ai-assistant.md) |
 | Performance work (startup, memory, measured history) | [`.ai/plans/performance-investigations.md`](.ai/plans/performance-investigations.md) + [`.ai/plans/startup-performance.md`](.ai/plans/startup-performance.md) + [`.ai/plans/memory-improvements.md`](.ai/plans/memory-improvements.md) |
 | Open work, tickets, what is already done | [`.ai/plans/work-tracker.md`](.ai/plans/work-tracker.md) |
 

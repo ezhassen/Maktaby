@@ -244,6 +244,13 @@ public partial class WidgetsListWindow : AppWindows.AppFluentWindow, INotifyProp
         if (w.ShowDialog() == true) Refresh();
     }
 
+    private void NewNative_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsWorking) return;
+        var w = new NativeWidgetEditorWindow(null, isNew: true);
+        if (w.ShowDialog() == true) Refresh();
+    }
+
     private async void RegenerateThumbnail_Click(object sender, RoutedEventArgs e)
     {
         //if (IsWorking) return;
@@ -259,11 +266,22 @@ public partial class WidgetsListWindow : AppWindows.AppFluentWindow, INotifyProp
         {
             if (vm.Kind == WidgetGalleryKind.Native)
             {
-                // Native widgets are code: open the folder instead of the HTML editor.
-                try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(vm.FolderPath) { UseShellExecute = true })) { } }
-                catch (System.Exception ex)
+                // Built-ins live in the install folder and are read-only: open the folder for
+                // reference. User widgets get the in-app editor.
+                if (vm.IsBuiltIn || vm.NativeSource == NativeWidgetSource.App)
                 {
-                    await _dialogs.ShowMessageAsync(ex.Message, "Widgets");
+                    try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(vm.FolderPath) { UseShellExecute = true })) { } }
+                    catch (System.Exception ex)
+                    {
+                        await _dialogs.ShowMessageAsync(ex.Message, "Widgets");
+                    }
+                    return;
+                }
+
+                var nativeEditor = new NativeWidgetEditorWindow(vm.Slug, isNew: false);
+                if (nativeEditor.ShowDialog() == true)
+                {
+                    ReloadThumbnailFromFile(vm);
                 }
                 return;
             }

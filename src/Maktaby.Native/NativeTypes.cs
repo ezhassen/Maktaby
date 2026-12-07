@@ -371,3 +371,26 @@ public struct PROCESSENTRY32W
     public uint Flags;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ExeFile;
 }
+
+/// <summary>
+/// One saved credential, as CredReadW returns it and CredWriteW expects it. The LPWSTR/LPBYTE
+/// members stay IntPtr so the struct is blittable; FILETIME is split into its two DWORDs so the
+/// layout matches the native struct on both x86 and x64.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CREDENTIAL
+{
+    public uint Flags;
+    public uint Type;
+    public IntPtr TargetName;
+    public IntPtr Comment;
+    public uint LastWrittenLow;
+    public uint LastWrittenHigh;
+    public uint CredentialBlobSize;
+    public IntPtr CredentialBlob;
+    public uint Persist;
+    public uint AttributeCount;
+    public IntPtr Attributes;
+    public IntPtr TargetAlias;
+    public IntPtr UserName;
+}

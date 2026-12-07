@@ -208,6 +208,19 @@ public class UserSettings
 
     #endregion
 
+    #region AI
+
+    /// <summary>OpenAI-compatible base URL (e.g. https://api.openai.com/v1) or the full
+    /// /chat/completions URL. The API key lives in the Windows Credential Manager, not here.</summary>
+    [Category("AI"), DefaultValue(null)]
+    public string? AiEndpoint { get; set; }
+
+    /// <summary>Model name sent to the endpoint (e.g. gpt-4o-mini).</summary>
+    [Category("AI"), DefaultValue(null)]
+    public string? AiModel { get; set; }
+
+    #endregion
+
 }
 
 

@@ -647,6 +647,12 @@ public partial class App : Application
         services.AddSingleton<INativeWidgetService, NativeWidgetService>();
         services.AddSingleton<INativeWidgetSettingsService, NativeWidgetSettingsService>();
 
+        // AI widget assistant: one provider-agnostic chat client, the bounded tool loop, and the
+        // API key kept in the Windows Credential Manager rather than UserSettings.json.
+        services.AddSingleton<IAiChatProvider, OpenAiCompatibleChatProvider>();
+        services.AddSingleton<IWidgetAgent, WidgetAgent>();
+        services.AddSingleton<IAiKeyStore, Win32.Services.AiKeyStore>();
+
         // Win32 watchers
         services.AddSingleton<IMouseMonitor, MouseMonitor>();
         services.AddSingleton<Core.Interfaces.IDesktopIconSizeService, Win32.Services.DesktopIconSizeService>();

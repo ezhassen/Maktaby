@@ -147,6 +147,56 @@ public sealed class NativeWidgetService : INativeWidgetService
             Directory.Delete(folder, recursive: true);
     }
 
+    public string CreateUserWidget(string desiredName, string manifestJson, IReadOnlyDictionary<string, string> sources)
+    {
+        var baseSlug = SanitizeSlug(desiredName);
+        var slug = baseSlug;
+        for (int suffix = 1; Directory.Exists(Path.Combine(UserWidgetsRoot, slug)); suffix++)
+        {
+            slug = baseSlug + suffix;
+        }
+
+        var folder = Path.Combine(UserWidgetsRoot, slug);
+        Directory.CreateDirectory(folder);
+        WriteWidgetFiles(folder, manifestJson, sources);
+        Refresh();
+        Serilog.Log.Information($"Native widget created: {slug}");
+        return slug;
+    }
+
+    public void UpdateUserWidget(string slug, string manifestJson, IReadOnlyDictionary<string, string> sources)
+    {
+        slug = SanitizeSlug(slug);
+        var folder = Path.Combine(UserWidgetsRoot, slug);
+        Directory.CreateDirectory(folder);
+
+        // Sources are the widget now: a file the editor no longer shows must not linger and
+        // compile alongside the new ones.
+        foreach (var stale in Directory.EnumerateFiles(folder, "*.cs", SearchOption.TopDirectoryOnly))
+        {
+            try { File.Delete(stale); } catch { }
+        }
+
+        WriteWidgetFiles(folder, manifestJson, sources);
+        Refresh();
+        Serilog.Log.Information($"Native widget updated: {slug}");
+    }
+
+    private static void WriteWidgetFiles(string folder, string manifestJson, IReadOnlyDictionary<string, string> sources)
+    {
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        File.WriteAllText(Path.Combine(folder, WidgetFolder.NativeManifestFileName), manifestJson ?? "{}", utf8);
+        foreach (var (name, content) in sources)
+        {
+            var fileName = Path.GetFileName(name);
+            if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Source name '{name}' must be a .cs file name.", nameof(sources));
+            }
+            File.WriteAllText(Path.Combine(folder, fileName), content ?? "", utf8);
+        }
+    }
+
     public void Refresh()
     {
         lock (_gate)

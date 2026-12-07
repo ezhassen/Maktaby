@@ -50,6 +50,15 @@ public interface INativeWidgetService
 
     void DeleteWidget(string slug);
 
+    /// <summary>Writes a new user widget folder (<c>nwidget.json</c> + C# sources) and returns
+    /// its final slug (a numeric suffix is added when the name is taken). Unloads cached
+    /// assemblies so the next load compiles the new content.</summary>
+    string CreateUserWidget(string desiredName, string manifestJson, IReadOnlyDictionary<string, string> sources);
+
+    /// <summary>Overwrites an existing user widget's manifest and sources (stale <c>.cs</c>
+    /// files are removed) and unloads cached assemblies.</summary>
+    void UpdateUserWidget(string slug, string manifestJson, IReadOnlyDictionary<string, string> sources);
+
     /// <summary>Resolves the plugin assembly path, compiling sources first when needed.
     /// Thread-agnostic but BLOCKING (compile can take seconds) — call off the UI thread.
     /// Throws <see cref="NativeWidgetLoadException"/> on any failure.</summary>

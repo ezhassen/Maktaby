@@ -380,6 +380,20 @@ public partial class WebWidgetControl : WidgetControlBase
         return issues;
     }
 
+    /// <summary>PNG of what the preview currently shows, or null when WebView2 is not running.
+    /// Call on the UI thread after the navigation finished.</summary>
+    public async System.Threading.Tasks.Task<byte[]?> CapturePreviewPngAsync()
+    {
+        try
+        {
+            if (WebView?.CoreWebView2 is null) return null;
+            using var stream = new MemoryStream();
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+            return stream.ToArray();
+        }
+        catch { return null; }
+    }
+
     private bool _navCompleted;
     private bool _navSucceeded;
     private string _navError = "";

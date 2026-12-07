@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:loc="clr-namespace:Maktaby.Localization"
     xmlns:appwin="clr-namespace:Maktaby.Views.AppWindows"
+    xmlns:controls="clr-namespace:Maktaby.Controls"
     xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -301,6 +302,10 @@
                         </Border>
                     </Grid>
                 </TabItem>
+                <TabItem x:Name="AiTab" Header="AI (Preview)">
+                    <controls:WidgetAiPanel x:Name="AiPanel" />
+                </TabItem>
+
             </TabControl>
 
             <GridSplitter

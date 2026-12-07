@@ -26,28 +26,9 @@ public sealed class WidgetDataViewModel : ViewModelBase
 
     public static ValidationResult? ValidateWidgetSlug(string? value, ValidationContext context)
     {
-        string name = (value ?? "").Trim();
-        if (name.Length == 0)
-            return new ValidationResult("Name is required.");
-        var bad = name.Distinct().Where(c => System.IO.Path.GetInvalidFileNameChars().Contains(c)).ToArray();
-        if (bad.Length > 0)
-            return new ValidationResult($"Name contains invalid characters: {string.Join(" ", bad.Select(c => $"'{c}'"))}.");
-        if (name.EndsWith('.') || name.EndsWith(' '))
-            return new ValidationResult("Name cannot end with a dot or space.");
-        if (name is "." or "..")
-            return new ValidationResult("Name is reserved.");
-        string stem = name.ToUpperInvariant().Split('.')[0];
-        if (stem is "CON" or "PRN" or "AUX" or "NUL"
-            || (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])))
-            return new ValidationResult($"'{stem}' is a reserved Windows name.");
-        if (context.ObjectInstance is WidgetDataViewModel vm && vm.SlugExists != null)
-        {
-            bool exists = false;
-            try { exists = vm.SlugExists(name); } catch { }
-            if (exists)
-                return new ValidationResult($"A widget named '{name}' already exists.");
-        }
-        return ValidationResult.Success;
+        var exists = (context.ObjectInstance as WidgetDataViewModel)?.SlugExists;
+        string? error = Maktaby.Core.Services.WidgetSlugRules.Validate(value, exists);
+        return error is null ? ValidationResult.Success : new ValidationResult(error);
     }
 
     /// <summary>Explicit validation entry point (Save): runs all rules, errors surface

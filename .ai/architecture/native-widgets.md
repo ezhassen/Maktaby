@@ -128,6 +128,24 @@ Native widgets run with full trust: a native widget is arbitrary .NET code execu
 with the user's privileges. User widgets prompt once per content hash before running (fail-closed on
 edit); built-ins are implicitly trusted. Only install widgets from folders you trust.
 
+## In-app editor
+
+`NativeWidgetEditorWindow` (`Views/AppWindows`) edits a native widget without leaving the app:
+
+- It works on a throwaway draft in `%LocalAppData%\Maktaby\WidgetDrafts\<guid>\` (`nwidget.json`
+  plus the C# sources copied from the widget, along with XAML, third-party DLLs, `langs/` and the
+  thumbnail). The draft is deleted when the window closes; nothing is written to `UserWidgets`
+  until Save.
+- Manifest fields and one AvalonEdit tab per source file. The shared AI panel (see
+  [`../plans/widget-ai-assistant.md`](../plans/widget-ai-assistant.md)) can read and edit the
+  files and compile them.
+- **Check** compiles the draft through `NativeWidgetService.GetAssemblyPath` - the same pipeline
+  a real load uses, so the diagnostics match. **Run preview** instantiates the widget only after
+  an explicit danger confirmation, hosts it in the window and disposes it on close or refresh.
+  The preview is in-process for now; moving it to a child process is the hardening step.
+- Save calls `CreateUserWidget`/`UpdateUserWidget`, then offers to trust the new content hash and
+  generate its thumbnail. Trust stays an explicit consent, never automatic.
+
 ## Known issues
 
 ### NativeWidgets post-resume native-memory climb (mitigation shipped, root cause NOT confirmed)

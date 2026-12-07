@@ -201,4 +201,9 @@ public static class Win32Constants
 
     // Toolhelp32 process snapshot
     public const uint TH32CS_SNAPPROCESS = 0x00000002;
+
+    // Credential Manager (Advapi32 CredReadW/CredWriteW/CredDeleteW)
+    public const uint CRED_TYPE_GENERIC = 1;
+    public const uint CRED_PERSIST_LOCAL_MACHINE = 2;
+    public const int ERROR_NOT_FOUND = 1168;
 }

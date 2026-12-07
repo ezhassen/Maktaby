@@ -158,6 +158,11 @@
                 <ui:Button
                     Margin="8,0,0,0"
                     Appearance="Secondary"
+                    Click="NewNative_Click"
+                    Content="New native widget" />
+                <ui:Button
+                    Margin="8,0,0,0"
+                    Appearance="Secondary"
                     Click="Refresh_Click"
                     Content="{loc:LocKey WidgetData.Refresh}"
                     Icon="{ui:SymbolIcon ArrowClockwise24}" />
