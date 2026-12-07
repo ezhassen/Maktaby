@@ -160,7 +160,7 @@ Each release publishes **four** installers — one per architecture and build ty
  `Maktaby-<version>-arm64-setup.exe` | ~15 MB | ARM64 | yes, .NET 10 Desktop Runtime (ARM64)
  `Maktaby-<version>-arm64-setup-full.exe` | ~58 MB | ARM64 | no
 
-1. Download the right one from the [releases page](../../releases).
+1. Download the right one from the [releases page](https://github.com/ezhassen/Maktaby/releases).
 2. Run it and accept the UAC prompt. The wizard speaks **English and Arabic** — it detects your Windows display language and offers a language picker on first run.
 3. On the final page, choose whether to **launch Maktaby** and whether to **start it on Windows startup** (both are ticked by default). The installer closes a running instance before updating and reopens it afterwards.
 4. The tray icon appears on first launch — that is where the app lives. There is no main window.

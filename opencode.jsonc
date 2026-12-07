@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // The project knowledge base is a named supporting reference. AGENTS.md is discovered
+  // automatically; .ai/README.md is the catalog for on-demand reading.
+  "references": {
+    "project-docs": {
+      "path": ".ai",
+      "description": "Maktaby architecture, how-to guides and plans. Start with .ai/README.md."
+    }
+  }
+}
