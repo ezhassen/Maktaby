@@ -65,6 +65,22 @@ internal static class Win32Apis
 
     public static bool GetWindowRect(IntPtr hWnd, out RECT rect) => User32.GetWindowRect(hWnd, out rect);
 
+    /// <summary>Captures a window (any process) into a device context. Callers own the dc/bitmap.
+    /// See <see cref="WPFServices.NativePreviewSession"/> for the full capture.</summary>
+    public static bool PrintWindow(IntPtr hWnd, IntPtr hdc) => User32.PrintWindow(hWnd, hdc, Win32Constants.PW_RENDERFULLCONTENT);
+
+    public static IntPtr GetDC(IntPtr hWnd) => User32.GetDC(hWnd);
+
+    public static int ReleaseDC(IntPtr hWnd, IntPtr hdc) => User32.ReleaseDC(hWnd, hdc);
+
+    public static IntPtr CreateCompatibleDC(IntPtr hdc) => Gdi32.CreateCompatibleDC(hdc);
+
+    public static IntPtr CreateCompatibleBitmap(IntPtr hdc, int width, int height) => Gdi32.CreateCompatibleBitmap(hdc, width, height);
+
+    public static IntPtr SelectObject(IntPtr hdc, IntPtr obj) => Gdi32.SelectObject(hdc, obj);
+
+    public static bool DeleteDC(IntPtr hdc) => Gdi32.DeleteDC(hdc);
+
     public static bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags)
         => User32.SetWindowPos(hWnd, hWndInsertAfter, x, y, cx, cy, uFlags);
 

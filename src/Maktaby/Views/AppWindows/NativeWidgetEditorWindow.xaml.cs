@@ -17,7 +17,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Wpf.Ui.Appearance;
 
 namespace Maktaby.Views;
@@ -58,8 +57,8 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
     private readonly bool _isNew;
     private readonly string _previewSlug = "widget_preview";
     private readonly Dictionary<string, TextEditor> _editors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly NativePreviewSession _previewSession;
     private NativeWidgetManifest _manifest = new();
-    private INativeWidget? _previewPlugin;
     private bool _closed;
 
     /// <summary>One compile at a time: the AI tool and a user click can overlap, and two writers
@@ -84,6 +83,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
             _native = null!;
             _dialogs = null!;
             _ai = null!;
+            _previewSession = null!;
             return;
         }
 
@@ -92,9 +92,13 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         _ai = new WidgetAiViewModel(
             App.Services.GetRequiredService<IWidgetAgent>(),
             App.Services.GetRequiredService<IAiKeyStore>(),
-            App.Services.GetRequiredService<ISettingsService>());
+            App.Services.GetRequiredService<ISettingsService>(),
+            App.Services.GetRequiredService<IAiConversationStore>(),
+            App.Services.GetRequiredService<IDispatcher>());
 
         Directory.CreateDirectory(_draftFolder);
+        _previewSession = new NativePreviewSession(_draftFolder);
+        _previewSession.Exited += OnPreviewProcessExited;
         try
         {
             LoadDraft();
@@ -107,9 +111,12 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         }
 
         AiPanel.Initialize(_ai);
-        _ai.AttachTools(new NativeWidgetAgentTools(this), NativeWidgetAgentTools.BuildSystemPrompt());
+        _ai.AttachTools(
+            new NativeWidgetAgentTools(this),
+            NativeWidgetAgentTools.BuildSystemPrompt(),
+            string.IsNullOrWhiteSpace(_originalSlug) ? null : "native:" + _originalSlug);
         _ai.PreviewProvider = CapturePreviewForAgentAsync;
-        StorageText.Text = "Saved to " + Path.Combine(SettingsService.AppDataDir, "UserWidgets");
+        StorageText.Text = Localization.Loc.Get("NativeEditor.Storage", Path.Combine(SettingsService.AppDataDir, "UserWidgets"));
     }
 
     /// <summary>
@@ -124,24 +131,17 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
             return new PreviewCapture { Issues = new[] { result } };
         }
 
-        if (_previewPlugin is null)
+        if (!_previewSession.IsRunning)
         {
             return new PreviewCapture { Issues = new[] { "The preview is not running. Click Run preview first, then send it." } };
         }
 
         try
         {
-            var visual = _previewPlugin.Visual;
-            visual.UpdateLayout();
-            int width = (int)Math.Max(1, visual.ActualWidth);
-            int height = (int)Math.Max(1, visual.ActualHeight);
-            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = new MemoryStream();
-            encoder.Save(stream);
-            return new PreviewCapture { ImagePng = stream.ToArray() };
+            var png = _previewSession.CapturePng();
+            return png is null
+                ? new PreviewCapture { Issues = new[] { "The preview window could not be captured yet. Wait for it to appear and try again." } }
+                : new PreviewCapture { ImagePng = png };
         }
         catch (Exception ex)
         {
@@ -155,7 +155,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         {
             _manifest = new NativeWidgetManifest { Name = "", Width = 300, Height = 220, SupportsTheme = true };
             AddEditor("Widget.cs", DefaultSourceTemplate);
-            Title = "New Native Widget";
+            Title = Localization.Loc.Get("NativeEditor.NewTitle");
         }
         else
         {
@@ -178,7 +178,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
 
             CopySupportFiles(info);
             NameBox.IsEnabled = false; // the folder is the widget identity; renaming would orphan placements
-            Title = $"Edit Native Widget - {info.Slug}";
+            Title = Localization.Loc.Get("NativeEditor.EditTitle", info.Slug);
         }
 
         ApplyManifestToFields(_manifest);
@@ -214,7 +214,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         }
     }
 
-    private void AddEditor(string fileName, string text)
+    private TabItem AddEditor(string fileName, string text)
     {
         var editor = new TextEditor
         {
@@ -243,6 +243,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         {
             EditorTabs.SelectedIndex = 0;
         }
+        return tab;
     }
 
     private NativeWidgetManifest BuildManifest()
@@ -336,7 +337,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
 
     private async void Check_Click(object sender, RoutedEventArgs e)
     {
-        DiagnosticsText.Text = "Compiling...";
+        DiagnosticsText.Text = Localization.Loc.Get("NativeEditor.Compiling");
         DiagnosticsText.Text = await CompileAsync();
     }
 
@@ -350,10 +351,9 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
         }
 
         bool consented = await _dialogs.ShowConfirmDangerAsync(
-            "Running the preview executes this widget's code with your full user privileges. " +
-            "Continue only if you trust the code.",
-            "Run native widget preview",
-            "Run");
+            Localization.Loc.Get("NativeEditor.ConsentBody"),
+            Localization.Loc.Get("NativeEditor.ConsentTitle"),
+            Localization.Loc.Get("NativeEditor.ConsentRun"));
         if (!consented)
         {
             return;
@@ -361,61 +361,22 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
 
         try
         {
-            var info = PreviewInfo();
-            string dll = await Task.Run(() => _native.GetAssemblyPath(info)); // cached from the check above
-            var plugin = _native.CreateInstance(dll, info);
-            AttachPreview(plugin);
-            DiagnosticsText.Text = "Preview running. A runtime exception is reported here.";
+            // Runs in a separate process: a hung or crashing plugin cannot take the app down,
+            // and the process is killed when the editor closes or the preview is restarted.
+            _previewSession.Start(PreviewTheme());
+            DiagnosticsText.Text = Localization.Loc.Get("NativeEditor.PreviewRunning");
         }
         catch (Exception ex)
         {
-            DiagnosticsText.Text = "Preview failed:\n" + ex.Message;
+            DiagnosticsText.Text = Localization.Loc.Get("NativeEditor.PreviewFailed") + "\n" + ex.Message;
         }
     }
 
-    private void AttachPreview(INativeWidget plugin)
+    private void OnPreviewProcessExited(string? error)
     {
-        DetachPreview();
-        try
+        if (!string.IsNullOrWhiteSpace(error))
         {
-            var visual = plugin.Visual;
-            if (visual is null)
-            {
-                throw new InvalidOperationException("Plugin returned a null visual.");
-            }
-
-            var manifest = BuildManifest();
-            if (manifest.SupportsTheme)
-            {
-                try { plugin.ApplyTheme(PreviewTheme()); } catch { }
-            }
-
-            // Show it at the size the desktop will use, centered, instead of stretching it to
-            // whatever the preview column happens to be. The column is resizable via the splitter.
-            PreviewHost.Content = new Border
-            {
-                Width = Math.Max(80, manifest.Width),
-                Height = Math.Max(80, manifest.Height),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = visual,
-            };
-            _previewPlugin = plugin;
-        }
-        catch (Exception ex)
-        {
-            DiagnosticsText.Text = "Preview failed:\n" + ex.Message;
-            try { plugin.Dispose(); } catch { }
-        }
-    }
-
-    private void DetachPreview()
-    {
-        try { PreviewHost.Content = null; } catch { }
-        if (_previewPlugin is not null)
-        {
-            try { _previewPlugin.Dispose(); } catch { }
-            _previewPlugin = null;
+            DiagnosticsText.Text = Localization.Loc.Get("NativeEditor.PreviewFailed") + "\n" + error;
         }
     }
 
@@ -448,7 +409,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
             DiagnosticsText.Text = result;
             if (!result.StartsWith("Compile succeeded", StringComparison.Ordinal))
             {
-                await _dialogs.ShowMessageAsync("Fix the compile errors before saving.", "Native widget");
+                await _dialogs.ShowMessageAsync(Localization.Loc.Get("NativeEditor.FixErrorsBeforeSaving"), "Native widget");
                 return;
             }
 
@@ -472,10 +433,9 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
             if (info is not null)
             {
                 bool trust = await _dialogs.ShowConfirmDangerAsync(
-                    $"Widget '{savedSlug}' was saved. Trust it now? A trusted widget may be previewed and " +
-                    "placed, and it runs with your full user privileges.",
-                    "Native widget saved",
-                    "Trust");
+                    Localization.Loc.Get("NativeEditor.TrustBody", savedSlug),
+                    Localization.Loc.Get("NativeEditor.TrustTitle"),
+                    Localization.Loc.Get("NativeEditor.Trust"));
                 if (trust)
                 {
                     _native.Trust(info);
@@ -514,7 +474,7 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
-        DetachPreview();
+        try { _previewSession.Dispose(); } catch { }
         try { AiPanel.Detach(); } catch { }
         try
         {
@@ -545,10 +505,17 @@ public partial class NativeWidgetEditorWindow : AppWindows.AppFluentWindow, INat
 
     public void WriteFile(string fileName, string content)
     {
+        fileName = Path.GetFileName(fileName ?? "");
+        if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Source files must be plain .cs file names.");
+        }
+
         if (!_editors.TryGetValue(fileName, out var editor))
         {
-            throw new InvalidOperationException(
-                $"Unknown file '{fileName}'. Available: {string.Join(", ", _editors.Keys)}.");
+            var tab = AddEditor(fileName, "");
+            EditorTabs.SelectedItem = tab;
+            editor = (TextEditor)tab.Content;
         }
         editor.Text = content;
     }

@@ -44,6 +44,10 @@ public partial class App : Application
     private uint _taskbarCreatedMsg;
     private bool _shellRecoveryPending;
     private bool _isSecondInstanceExit;
+
+    /// <summary>True in the isolated widget-preview process (<c>--widget-preview</c>): a second
+    /// instance on purpose, which must never acquire the mutex or persist/restore desktop state.</summary>
+    private bool _isPreviewProcess;
     private bool _isExiting;
     private bool _windowsStartup;
     #endregion
@@ -70,6 +74,20 @@ public partial class App : Application
         {
             StartupManager.Disable();
             Shutdown();
+            return;
+        }
+
+        // Isolated native-widget preview (the widget editor's "Run preview"): hosts ONE widget in a
+        // throwaway process so a hang or crash in plugin code cannot take the desktop app down.
+        // Deliberately before the single-instance guard - it is a second process by design - and
+        // OnExit returns early for it, so it can never touch desktop state or the snapshot.
+        int previewIndex = Array.IndexOf(e.Args, "--widget-preview");
+        if (previewIndex >= 0 && previewIndex + 1 < e.Args.Length)
+        {
+            _isPreviewProcess = true;
+            int themeIndex = Array.IndexOf(e.Args, "--widget-preview-theme");
+            string? previewTheme = themeIndex >= 0 && themeIndex + 1 < e.Args.Length ? e.Args[themeIndex + 1] : null;
+            RunWidgetPreview(e.Args[previewIndex + 1], previewTheme);
             return;
         }
 
@@ -472,6 +490,33 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// Minimal startup for the isolated widget-preview process: options, services, settings and the
+    /// preview window - no tray, desktop, wallpaper, updater or splash. Never acquires the
+    /// single-instance mutex (it is a deliberate second instance).
+    /// </summary>
+    private void RunWidgetPreview(string folder, string? theme)
+    {
+        try
+        {
+            AppJSettings.Reload();
+            var services = new ServiceCollection();
+            ConfigureServices(services);
+            Services = services.BuildServiceProvider();
+            Services.GetRequiredService<ISettingsService>().Load();
+
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            var window = new Views.HelpersViews.NativeWidgetPreviewWindow(folder, theme);
+            MainWindow = window;
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Widget preview", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+        }
+    }
+
+    /// <summary>
     /// Waits for the loading dialog's first paint, bounded so a dialog that never renders cannot
     /// stall the startup.
     /// </summary>
@@ -497,8 +542,9 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         // Secondary instance (single-instance guard) never initialized Services/DesktopManager;
-        // skip all persistence and shell teardown — it just activated the first instance and exited.
-        if (_isSecondInstanceExit || Services is null)
+        // skip all persistence and shell teardown. Same for the isolated widget-preview process:
+        // it must never save the snapshot or restore desktop icons.
+        if (_isSecondInstanceExit || _isPreviewProcess || Services is null)
         {
             Helpers.ApplicationSingleInstance.Release();
             base.OnExit(e);
@@ -652,6 +698,8 @@ public partial class App : Application
         services.AddSingleton<IAiChatProvider, OpenAiCompatibleChatProvider>();
         services.AddSingleton<IWidgetAgent, WidgetAgent>();
         services.AddSingleton<IAiKeyStore, Win32.Services.AiKeyStore>();
+        services.AddSingleton<IAiConversationStore>(
+            _ => new AiConversationStore(System.IO.Path.Combine(SettingsService.AppDataDir, "AiConversations")));
 
         // Win32 watchers
         services.AddSingleton<IMouseMonitor, MouseMonitor>();

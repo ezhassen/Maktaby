@@ -302,7 +302,7 @@
                         </Border>
                     </Grid>
                 </TabItem>
-                <TabItem x:Name="AiTab" Header="AI (Preview)">
+                <TabItem x:Name="AiTab" Header="{loc:LocKey Ai.Title}">
                     <controls:WidgetAiPanel x:Name="AiPanel" />
                 </TabItem>
 

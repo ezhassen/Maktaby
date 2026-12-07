@@ -574,6 +574,41 @@ public partial class SettingsView : AppWindows.AppFluentWindow
         new Views.LogViewerWindow().Show();
     }
 
+    /// <summary>Saves the AI API key into the Windows Credential Manager - never into settings.</summary>
+    private void SaveAiKey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var key = AiKeyPasswordBox.Password?.Trim();
+            if (string.IsNullOrEmpty(key))
+            {
+                AiKeyStatus.Text = "Type a key first.";
+                return;
+            }
+
+            bool saved = App.Services.GetRequiredService<IAiKeyStore>().Write(key);
+            AiKeyPasswordBox.Clear();
+            AiKeyStatus.Text = saved ? "Key saved." : "Could not save the key.";
+        }
+        catch (Exception ex)
+        {
+            AiKeyStatus.Text = "Could not save the key: " + ex.Message;
+        }
+    }
+
+    private void ClearAiKey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            bool cleared = App.Services.GetRequiredService<IAiKeyStore>().Delete();
+            AiKeyStatus.Text = cleared ? "Key cleared." : "Could not clear the key.";
+        }
+        catch (Exception ex)
+        {
+            AiKeyStatus.Text = "Could not clear the key: " + ex.Message;
+        }
+    }
+
     #region Snapshot actions
 
     private static DesktopManager? Manager => App.Services?.GetRequiredService<DesktopManager>();

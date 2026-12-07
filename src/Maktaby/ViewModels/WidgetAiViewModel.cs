@@ -1,13 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
+using Maktaby.Localization;
 using Maktaby.Settings;
 using System.Collections.ObjectModel;
+using System.Text;
 
 namespace Maktaby.ViewModels;
 
 /// <summary>
-/// State for the AI tab of the web widget editor: connection settings, the conversation shown to
+/// State for the AI tab of the widget editors: connection settings, the conversation shown to
 /// the user, and the agent run. The window attaches the tools once the preview control exists.
 /// </summary>
 public sealed partial class WidgetAiViewModel : ObservableObject
@@ -15,18 +17,32 @@ public sealed partial class WidgetAiViewModel : ObservableObject
     private readonly IWidgetAgent _agent;
     private readonly IAiKeyStore _keyStore;
     private readonly ISettingsService _settings;
+    private readonly IAiConversationStore _conversations;
+    private readonly IDispatcher _dispatcher;
     private WidgetAgentContext? _context;
     private CancellationTokenSource? _cts;
+    private string? _conversationKey;
 
-    public WidgetAiViewModel(IWidgetAgent agent, IAiKeyStore keyStore, ISettingsService settings)
+    // Streaming deltas arrive on the provider's thread. They are coalesced here and flushed
+    // through the dispatcher, because Messages is bound to a WPF ListBox: mutating it (or raising
+    // PropertyChanged) off the UI thread corrupts the item generator during layout.
+    private readonly object _streamGate = new();
+    private readonly StringBuilder _pendingStreamText = new();
+    private WidgetAiEntry? _streamingEntry;
+    private bool _streamFlushQueued;
+    private int _streamGeneration;
+
+    public WidgetAiViewModel(IWidgetAgent agent, IAiKeyStore keyStore, ISettingsService settings, IAiConversationStore conversations, IDispatcher dispatcher)
     {
         _agent = agent;
         _keyStore = keyStore;
         _settings = settings;
+        _conversations = conversations;
+        _dispatcher = dispatcher;
         Endpoint = settings.UserSettings.AiEndpoint ?? "";
         Model = settings.UserSettings.AiModel ?? "";
         Prompt = "";
-        Status = "Preview feature - review every change before saving.";
+        Status = Loc.Get("Ai.PreviewHint");
         KeyHint = "";
         UpdateKeyHint();
     }
@@ -55,15 +71,45 @@ public sealed partial class WidgetAiViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
-    /// <summary>Binds the agent to this editor session (documents, manifest, preview).</summary>
-    public void AttachTools(IWidgetAgentTools tools, string systemPrompt)
+    /// <summary>Binds the agent to this editor session (documents, manifest, preview) and
+    /// resumes the stored conversation when a key is given.</summary>
+    public void AttachTools(IWidgetAgentTools tools, string systemPrompt, string? conversationKey = null)
     {
+        _conversationKey = conversationKey;
         _context = new WidgetAgentContext
         {
             Provider = BuildProvider(),
             Tools = tools,
             SystemPrompt = systemPrompt,
         };
+
+        if (string.IsNullOrEmpty(conversationKey))
+        {
+            return;
+        }
+
+        foreach (var message in _conversations.Load(conversationKey))
+        {
+            _context.Messages.Add(message);
+            if (message.Role is AiRole.User or AiRole.Assistant && !string.IsNullOrWhiteSpace(message.Content))
+            {
+                Messages.Add(new WidgetAiEntry(
+                    message.Role == AiRole.User ? Loc.Get("Ai.RoleYou") : Loc.Get("Ai.RoleAssistant"),
+                    message.Content));
+            }
+        }
+    }
+
+    /// <summary>Drops the visible and stored conversation for this editor target.</summary>
+    public void ClearConversation()
+    {
+        Messages.Clear();
+        _context?.Messages.Clear();
+        if (!string.IsNullOrEmpty(_conversationKey))
+        {
+            _conversations.Clear(_conversationKey);
+        }
+        Status = Loc.Get("Ai.Cleared");
     }
 
     public async Task SendAsync()
@@ -93,11 +139,11 @@ public sealed partial class WidgetAiViewModel : ObservableObject
 
         if (PreviewProvider is null)
         {
-            Status = "Preview capture is not available here.";
+            Status = Loc.Get("Ai.NotAvailable");
             return;
         }
 
-        Status = "Reading the preview...";
+        Status = Loc.Get("Ai.ReadingPreview");
         PreviewCapture capture;
         try
         {
@@ -105,26 +151,26 @@ public sealed partial class WidgetAiViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Status = "Preview failed: " + ex.Message;
+            Status = Loc.Get("Ai.PreviewFailed", ex.Message);
             return;
         }
 
         if (capture.Issues.Count > 0)
         {
             await RunPromptAsync(
-                "The preview reports these problems - fix them:\n- " + string.Join("\n- ", capture.Issues),
+                Loc.Get("Ai.FixIssues") + "\n- " + string.Join("\n- ", capture.Issues),
                 image: null);
             return;
         }
 
         if (capture.ImagePng is null)
         {
-            await RunPromptAsync("The preview could not be captured. Check the widget and try again.", image: null);
+            await RunPromptAsync(Loc.Get("Ai.NoCapture"), image: null);
             return;
         }
 
         await RunPromptAsync(
-            "Here is a screenshot of the current widget preview. Check the layout, sizing and centering, and improve them if they look wrong.",
+            Loc.Get("Ai.ScreenshotPrompt"),
             new AiImage("image/png", Convert.ToBase64String(capture.ImagePng)));
     }
 
@@ -137,24 +183,26 @@ public sealed partial class WidgetAiViewModel : ObservableObject
 
         if (_context is null)
         {
-            Status = "The editor is not ready yet.";
+            Status = Loc.Get("Ai.NotReady");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(Endpoint) || string.IsNullOrWhiteSpace(Model))
         {
-            Status = "Set the endpoint and model in Connection first.";
+            Status = Loc.Get("Ai.NeedConnection");
             return false;
         }
 
         string? key = _keyStore.Read();
         if (string.IsNullOrWhiteSpace(key))
         {
-            Status = "Save an API key in Connection first.";
+            Status = Loc.Get("Ai.NeedKey");
             return false;
         }
 
-        Messages.Add(new WidgetAiEntry("You", image is null ? prompt : prompt + "\n[screenshot attached]"));
+        Messages.Add(new WidgetAiEntry(
+            Loc.Get("Ai.RoleYou"),
+            image is null ? prompt : prompt + "\n" + Loc.Get("Ai.ScreenshotAttached")));
         _context.Provider = BuildProvider();
 
         var userMessage = image is null
@@ -162,28 +210,40 @@ public sealed partial class WidgetAiViewModel : ObservableObject
             : AiChatMessage.User(prompt, new[] { image });
 
         IsBusy = true;
-        Status = "Thinking...";
+        Status = Loc.Get("Ai.Thinking");
         _cts = new CancellationTokenSource();
+        ResetStreamingState();
+        _context.OnTextDelta = AppendStreamingDelta;
         try
         {
             var result = await _agent.RunAsync(_context, userMessage, _cts.Token);
-            if (!string.IsNullOrWhiteSpace(result.Text))
+            FlushStreamingDelta();
+            // Streamed text is already on screen; add the final answer only when nothing streamed.
+            bool streamed;
+            lock (_streamGate)
             {
-                Messages.Add(new WidgetAiEntry("Assistant", result.Text));
+                streamed = _streamingEntry is not null;
             }
-            Status = result.HitStepLimit ? "Stopped at the step limit." : "Done.";
+            if (!streamed && !string.IsNullOrWhiteSpace(result.Text))
+            {
+                Messages.Add(new WidgetAiEntry(Loc.Get("Ai.RoleAssistant"), result.Text));
+            }
+            Status = result.HitStepLimit ? Loc.Get("Ai.StepLimit") : Loc.Get("Ai.Done");
         }
         catch (OperationCanceledException)
         {
-            Status = "Stopped.";
+            Status = Loc.Get("Ai.Stopped");
         }
         catch (Exception ex)
         {
-            Status = "Error: " + ex.Message;
-            Messages.Add(new WidgetAiEntry("Error", ex.Message));
+            Status = Loc.Get("Ai.Failed", ex.Message);
+            Messages.Add(new WidgetAiEntry(Loc.Get("Ai.RoleError"), ex.Message));
         }
         finally
         {
+            _context.OnTextDelta = null;
+            FlushStreamingDelta();
+
             if (image is not null)
             {
                 // Resending the image on every later turn would be wasteful: the run saw it,
@@ -191,16 +251,86 @@ public sealed partial class WidgetAiViewModel : ObservableObject
                 int index = _context.Messages.IndexOf(userMessage);
                 if (index >= 0)
                 {
-                    _context.Messages[index] = AiChatMessage.User("[preview screenshot was sent]");
+                    _context.Messages[index] = AiChatMessage.User(Loc.Get("Ai.ScreenshotMarker"));
                 }
             }
 
+            if (!string.IsNullOrEmpty(_conversationKey))
+            {
+                _conversations.Save(_conversationKey, _context.Messages);
+            }
+
+            ResetStreamingState();
             IsBusy = false;
             _cts?.Dispose();
             _cts = null;
         }
 
         return true;
+    }
+
+    /// <summary>Provider callback: may run on any thread, so it only buffers text and schedules
+    /// one dispatcher flush. The bound collection is never touched here.</summary>
+    private void AppendStreamingDelta(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        int generation;
+        lock (_streamGate)
+        {
+            generation = _streamGeneration;
+            _pendingStreamText.Append(text);
+            if (_streamFlushQueued)
+            {
+                return;
+            }
+            _streamFlushQueued = true;
+        }
+
+        _dispatcher.BeginInvoke(() => FlushStreamingDelta(generation));
+    }
+
+    private void FlushStreamingDelta(int? generation = null)
+    {
+        string text;
+        lock (_streamGate)
+        {
+            if (generation is not null && generation.Value != _streamGeneration)
+            {
+                return;
+            }
+
+            _streamFlushQueued = false;
+            if (_pendingStreamText.Length == 0)
+            {
+                return;
+            }
+
+            text = _pendingStreamText.ToString();
+            _pendingStreamText.Clear();
+        }
+
+        if (_streamingEntry is null)
+        {
+            _streamingEntry = new WidgetAiEntry(Loc.Get("Ai.RoleAssistant"), "");
+            Messages.Add(_streamingEntry);
+        }
+        _streamingEntry.Text += text;
+    }
+
+    private void ResetStreamingState()
+    {
+        lock (_streamGate)
+        {
+            // Invalidates any flush still queued for the run that just ended.
+            _streamGeneration++;
+            _pendingStreamText.Clear();
+            _streamFlushQueued = false;
+            _streamingEntry = null;
+        }
     }
 
     public void Stop()
@@ -226,7 +356,7 @@ public sealed partial class WidgetAiViewModel : ObservableObject
         }
 
         UpdateKeyHint();
-        Status = "Connection saved.";
+        Status = Loc.Get("Ai.ConnectionSaved");
     }
 
     private AiProviderConfig BuildProvider() => new()
@@ -239,23 +369,37 @@ public sealed partial class WidgetAiViewModel : ObservableObject
     private void UpdateKeyHint()
     {
         KeyHint = string.IsNullOrEmpty(_keyStore.Read())
-            ? "No API key saved yet."
-            : "An API key is saved in Windows Credential Manager. Type a new one to replace it.";
+            ? Loc.Get("Ai.KeyNone")
+            : Loc.Get("Ai.KeySaved");
     }
 }
 
-/// <summary>One line of the AI conversation shown in the editor's AI tab.</summary>
-public sealed class WidgetAiEntry
+/// <summary>One line of the AI conversation shown in the editor's AI tab. Text is mutable so a
+/// streamed answer can grow in place.</summary>
+public sealed class WidgetAiEntry : System.ComponentModel.INotifyPropertyChanged
 {
+    private string _text;
+
     public WidgetAiEntry(string role, string text)
     {
         Role = role;
-        Text = text;
+        _text = text;
     }
 
     public string Role { get; }
 
-    public string Text { get; }
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value) return;
+            _text = value;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Text)));
+        }
+    }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// <summary>Result of reading the live preview: render issues, or a PNG when it is healthy.</summary>

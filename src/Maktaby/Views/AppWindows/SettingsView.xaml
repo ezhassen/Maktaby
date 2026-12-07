@@ -76,6 +76,7 @@
                         x:Name="listBoxItem_SectionUpdates"
                         Content="{loc:LocKey Section.Settings.Updates}"
                         Tag="SectionUpdates" />
+                    <ListBoxItem Content="AI Assistant (Preview)" Tag="SectionAi" />
                     <ListBoxItem Content="{loc:LocKey Section.Settings.General}" Tag="SectionGeneral" />
                     <ListBoxItem Content="{loc:LocKey Section.Settings.Snapshot}" Tag="SectionSnapshot" />
                 </ListBox>
@@ -638,6 +639,59 @@
                                 Foreground="#999999"
                                 Text="{loc:LocKey Section.Settings.UpdatesNeedInternet}"
                                 TextWrapping="Wrap" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox
+                        x:Name="SectionAi"
+                        Margin="0,0,0,12"
+                        Header="AI Assistant (Preview)">
+                        <StackPanel Margin="8">
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="#999999"
+                                Text="The widget editor's AI assistant is a preview feature. The API key is stored in the Windows Credential Manager, never in the settings file."
+                                TextWrapping="Wrap" />
+
+                            <StackPanel Margin="0,8,0,8">
+                                <TextBlock FontWeight="Bold" Text="Endpoint (OpenAI-compatible)" />
+                                <TextBox
+                                    Width="360"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding AiEndpoint, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="Model" />
+                                <TextBox
+                                    Width="200"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding AiModel, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="API key" />
+                                <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                    <PasswordBox x:Name="AiKeyPasswordBox" Width="260" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"
+                                        Appearance="Secondary"
+                                        Click="SaveAiKey_Click"
+                                        Content="Save key" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"
+                                        Appearance="Secondary"
+                                        Click="ClearAiKey_Click"
+                                        Content="Clear" />
+                                </StackPanel>
+                                <TextBlock
+                                    x:Name="AiKeyStatus"
+                                    Margin="0,4,0,0"
+                                    FontSize="11"
+                                    Foreground="#999999" />
+                            </StackPanel>
                         </StackPanel>
                     </GroupBox>
 

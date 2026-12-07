@@ -140,9 +140,12 @@ edit); built-ins are implicitly trusted. Only install widgets from folders you t
   [`../plans/widget-ai-assistant.md`](../plans/widget-ai-assistant.md)) can read and edit the
   files and compile them.
 - **Check** compiles the draft through `NativeWidgetService.GetAssemblyPath` - the same pipeline
-  a real load uses, so the diagnostics match. **Run preview** instantiates the widget only after
-  an explicit danger confirmation, hosts it in the window and disposes it on close or refresh.
-  The preview is in-process for now; moving it to a child process is the hardening step.
+  a real load uses, so the diagnostics match. **Run preview** starts the widget in a separate
+  `Maktaby.exe --widget-preview <draft>` process after an explicit danger confirmation: a hung or
+  crashing plugin cannot take the desktop app down, and the process is killed when the editor
+  closes or the preview restarts. That child bypasses the single-instance guard on purpose and its
+  `OnExit` returns early, so it never saves the snapshot or restores desktop icons; the editor
+  captures it for the assistant with `PrintWindow` (`NativePreviewSession`).
 - Save calls `CreateUserWidget`/`UpdateUserWidget`, then offers to trust the new content hash and
   generate its thumbnail. Trust stays an explicit consent, never automatic.
 

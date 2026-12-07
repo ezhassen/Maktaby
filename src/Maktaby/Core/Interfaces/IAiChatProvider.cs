@@ -12,5 +12,6 @@ public interface IAiChatProvider
         AiProviderConfig config,
         IReadOnlyList<AiChatMessage> messages,
         IReadOnlyList<AiToolDefinition> tools,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Action<string>? onTextDelta = null);
 }

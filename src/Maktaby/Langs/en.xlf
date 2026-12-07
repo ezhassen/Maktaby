@@ -404,5 +404,74 @@
   <unit id="WidgetSettings.Dark"><segment><source>Dark</source><target>Dark</target></segment></unit>
   <unit id="WidgetSettings.AutoBackground"><segment><source>Auto (from background)</source><target>Auto (from background)</target></segment></unit>
   <unit id="Box.UndoMerge"><segment><source>Undo merge</source><target>Undo merge</target></segment></unit>
+
+  <!-- ===== AI widget assistant (preview) ===== -->
+  <unit id="Ai.Title"><segment><source>AI (Preview)</source><target>AI (Preview)</target></segment></unit>
+  <unit id="Ai.Connection"><segment><source>Connection</source><target>Connection</target></segment></unit>
+  <unit id="Ai.Endpoint"><segment><source>Endpoint (OpenAI-compatible)</source><target>Endpoint (OpenAI-compatible)</target></segment></unit>
+  <unit id="Ai.Model"><segment><source>Model</source><target>Model</target></segment></unit>
+  <unit id="Ai.ApiKey"><segment><source>API key (kept in Windows Credential Manager)</source><target>API key (kept in Windows Credential Manager)</target></segment></unit>
+  <unit id="Ai.SaveConnection"><segment><source>Save connection</source><target>Save connection</target></segment></unit>
+  <unit id="Ai.NewChat"><segment><source>New chat</source><target>New chat</target></segment></unit>
+  <unit id="Ai.PromptPlaceholder"><segment><source>Ask to create or change the widget...</source><target>Ask to create or change the widget...</target></segment></unit>
+  <unit id="Ai.SendPreview"><segment><source>Send preview</source><target>Send preview</target></segment></unit>
+  <unit id="Ai.SendPreviewTooltip"><segment><source>Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot.</source><target>Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot.</target></segment></unit>
+  <unit id="Ai.Send"><segment><source>Send</source><target>Send</target></segment></unit>
+  <unit id="Ai.Stop"><segment><source>Stop</source><target>Stop</target></segment></unit>
+  <unit id="Ai.PreviewHint"><segment><source>Preview feature - review every change before saving.</source><target>Preview feature - review every change before saving.</target></segment></unit>
+  <unit id="Ai.KeyNone"><segment><source>No API key saved yet.</source><target>No API key saved yet.</target></segment></unit>
+  <unit id="Ai.KeySaved"><segment><source>An API key is saved in Windows Credential Manager. Type a new one to replace it.</source><target>An API key is saved in Windows Credential Manager. Type a new one to replace it.</target></segment></unit>
+  <unit id="Ai.NotReady"><segment><source>The editor is not ready yet.</source><target>The editor is not ready yet.</target></segment></unit>
+  <unit id="Ai.NeedConnection"><segment><source>Set the endpoint and model in Connection first.</source><target>Set the endpoint and model in Connection first.</target></segment></unit>
+  <unit id="Ai.NeedKey"><segment><source>Save an API key in Connection first.</source><target>Save an API key in Connection first.</target></segment></unit>
+  <unit id="Ai.Thinking"><segment><source>Thinking...</source><target>Thinking...</target></segment></unit>
+  <unit id="Ai.Done"><segment><source>Done.</source><target>Done.</target></segment></unit>
+  <unit id="Ai.StepLimit"><segment><source>Stopped at the step limit.</source><target>Stopped at the step limit.</target></segment></unit>
+  <unit id="Ai.Stopped"><segment><source>Stopped.</source><target>Stopped.</target></segment></unit>
+  <unit id="Ai.Failed"><segment><source>Error: {0}</source><target>Error: {0}</target></segment></unit>
+  <unit id="Ai.Cleared"><segment><source>Conversation cleared.</source><target>Conversation cleared.</target></segment></unit>
+  <unit id="Ai.ReadingPreview"><segment><source>Reading the preview...</source><target>Reading the preview...</target></segment></unit>
+  <unit id="Ai.PreviewFailed"><segment><source>Preview failed: {0}</source><target>Preview failed: {0}</target></segment></unit>
+  <unit id="Ai.NoCapture"><segment><source>The preview could not be captured. Check the widget and try again.</source><target>The preview could not be captured. Check the widget and try again.</target></segment></unit>
+  <unit id="Ai.FixIssues"><segment><source>The preview reports these problems - fix them:</source><target>The preview reports these problems - fix them:</target></segment></unit>
+  <unit id="Ai.ScreenshotPrompt"><segment><source>Here is a screenshot of the current widget preview. Check the layout, sizing and centering, and improve them if they look wrong.</source><target>Here is a screenshot of the current widget preview. Check the layout, sizing and centering, and improve them if they look wrong.</target></segment></unit>
+  <unit id="Ai.ScreenshotMarker"><segment><source>[preview screenshot was sent]</source><target>[preview screenshot was sent]</target></segment></unit>
+  <unit id="Ai.ScreenshotAttached"><segment><source>[screenshot attached]</source><target>[screenshot attached]</target></segment></unit>
+  <unit id="Ai.RoleYou"><segment><source>You</source><target>You</target></segment></unit>
+  <unit id="Ai.RoleAssistant"><segment><source>Assistant</source><target>Assistant</target></segment></unit>
+  <unit id="Ai.RoleError"><segment><source>Error</source><target>Error</target></segment></unit>
+  <unit id="Ai.ConnectionSaved"><segment><source>Connection saved.</source><target>Connection saved.</target></segment></unit>
+  <unit id="Ai.NotAvailable"><segment><source>Preview capture is not available here.</source><target>Preview capture is not available here.</target></segment></unit>
+
+  <!-- ===== Native widget editor ===== -->
+  <unit id="NativeEditor.Title"><segment><source>Native Widget</source><target>Native Widget</target></segment></unit>
+  <unit id="NativeEditor.NewTitle"><segment><source>New Native Widget</source><target>New Native Widget</target></segment></unit>
+  <unit id="NativeEditor.EditTitle"><segment><source>Edit Native Widget - {0}</source><target>Edit Native Widget - {0}</target></segment></unit>
+  <unit id="NativeEditor.NameFolder"><segment><source>NAME (FOLDER)</source><target>NAME (FOLDER)</target></segment></unit>
+  <unit id="NativeEditor.Description"><segment><source>DESCRIPTION</source><target>DESCRIPTION</target></segment></unit>
+  <unit id="NativeEditor.Width"><segment><source>WIDTH</source><target>WIDTH</target></segment></unit>
+  <unit id="NativeEditor.Height"><segment><source>HEIGHT</source><target>HEIGHT</target></segment></unit>
+  <unit id="NativeEditor.Version"><segment><source>VERSION</source><target>VERSION</target></segment></unit>
+  <unit id="NativeEditor.Resizable"><segment><source>Resizable</source><target>Resizable</target></segment></unit>
+  <unit id="NativeEditor.SupportsTheme"><segment><source>Supports theme</source><target>Supports theme</target></segment></unit>
+  <unit id="NativeEditor.ShowTitleBar"><segment><source>Show host title bar</source><target>Show host title bar</target></segment></unit>
+  <unit id="NativeEditor.Hint"><segment><source>C# / WPF plugin · compiled with the app's own Roslyn pipeline</source><target>C# / WPF plugin · compiled with the app's own Roslyn pipeline</target></segment></unit>
+  <unit id="NativeEditor.Preview"><segment><source>PREVIEW</source><target>PREVIEW</target></segment></unit>
+  <unit id="NativeEditor.Check"><segment><source>Check</source><target>Check</target></segment></unit>
+  <unit id="NativeEditor.RunPreview"><segment><source>Run preview</source><target>Run preview</target></segment></unit>
+  <unit id="NativeEditor.DiagnosticsDefault"><segment><source>Compile the widget to see diagnostics.</source><target>Compile the widget to see diagnostics.</target></segment></unit>
+  <unit id="NativeEditor.Storage"><segment><source>Saved to {0}</source><target>Saved to {0}</target></segment></unit>
+  <unit id="NativeEditor.Compiling"><segment><source>Compiling...</source><target>Compiling...</target></segment></unit>
+  <unit id="NativeEditor.ConsentTitle"><segment><source>Run native widget preview</source><target>Run native widget preview</target></segment></unit>
+  <unit id="NativeEditor.ConsentBody"><segment><source>Running the preview executes this widget's code with your full user privileges. Continue only if you trust the code.</source><target>Running the preview executes this widget's code with your full user privileges. Continue only if you trust the code.</target></segment></unit>
+  <unit id="NativeEditor.ConsentRun"><segment><source>Run</source><target>Run</target></segment></unit>
+  <unit id="NativeEditor.PreviewRunning"><segment><source>Preview running. A runtime exception is reported here.</source><target>Preview running. A runtime exception is reported here.</target></segment></unit>
+  <unit id="NativeEditor.PreviewHint"><segment><source>The preview opens in a separate, isolated window.</source><target>The preview opens in a separate, isolated window.</target></segment></unit>
+  <unit id="NativeEditor.PreviewFailed"><segment><source>Preview failed:</source><target>Preview failed:</target></segment></unit>
+  <unit id="NativeEditor.FixErrorsBeforeSaving"><segment><source>Fix the compile errors before saving.</source><target>Fix the compile errors before saving.</target></segment></unit>
+  <unit id="NativeEditor.TrustTitle"><segment><source>Native widget saved</source><target>Native widget saved</target></segment></unit>
+  <unit id="NativeEditor.TrustBody"><segment><source>Widget '{0}' was saved. Trust it now? A trusted widget may be previewed and placed, and it runs with your full user privileges.</source><target>Widget '{0}' was saved. Trust it now? A trusted widget may be previewed and placed, and it runs with your full user privileges.</target></segment></unit>
+  <unit id="NativeEditor.Trust"><segment><source>Trust</source><target>Trust</target></segment></unit>
+  <unit id="WidgetsList.NewNativeWidget"><segment><source>New native widget</source><target>New native widget</target></segment></unit>
   </file>
 </xliff>

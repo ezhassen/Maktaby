@@ -36,7 +36,7 @@ public sealed class WidgetAgent : IWidgetAgent
             cancellationToken.ThrowIfCancellationRequested();
 
             var reply = await _provider.CompleteAsync(
-                context.Provider, conversation, context.Tools.Definitions, cancellationToken).ConfigureAwait(true);
+                context.Provider, conversation, context.Tools.Definitions, cancellationToken, context.OnTextDelta).ConfigureAwait(true);
 
             context.Messages.Add(reply);
             conversation.Add(reply);

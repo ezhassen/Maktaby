@@ -15,6 +15,9 @@ public static partial class Gdi32
     public static partial IntPtr SelectObject(IntPtr dc, IntPtr obj);
 
     [LibraryImport("gdi32.dll")]
+    public static partial IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+
+    [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DeleteObject(IntPtr obj);
 

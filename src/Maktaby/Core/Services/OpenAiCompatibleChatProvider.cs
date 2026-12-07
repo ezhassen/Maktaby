@@ -1,5 +1,6 @@
 using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -21,7 +22,8 @@ public sealed class OpenAiCompatibleChatProvider : IAiChatProvider
         AiProviderConfig config,
         IReadOnlyList<AiChatMessage> messages,
         IReadOnlyList<AiToolDefinition> tools,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<string>? onTextDelta = null)
     {
         if (string.IsNullOrWhiteSpace(config.Endpoint))
         {
@@ -34,6 +36,11 @@ public sealed class OpenAiCompatibleChatProvider : IAiChatProvider
         }
 
         var body = BuildRequestBody(config, messages, tools);
+        if (onTextDelta is not null)
+        {
+            body["stream"] = true;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl(config.Endpoint));
         request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         if (!string.IsNullOrWhiteSpace(config.ApiKey))
@@ -42,14 +49,128 @@ public sealed class OpenAiCompatibleChatProvider : IAiChatProvider
         }
 
         using var response = await s_http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        string payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
+            string error = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             throw new InvalidOperationException(
-                $"AI request failed ({(int)response.StatusCode} {response.ReasonPhrase}): {Truncate(payload, 600)}");
+                $"AI request failed ({(int)response.StatusCode} {response.ReasonPhrase}): {Truncate(error, 600)}");
         }
 
+        if (onTextDelta is not null)
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            return await ReadStreamAsync(stream, onTextDelta, cancellationToken).ConfigureAwait(false);
+        }
+
+        string payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return ParseResponse(payload);
+    }
+
+    /// <summary>
+    /// Reads an OpenAI-compatible SSE stream, forwarding text deltas and accumulating tool-call
+    /// fragments by index (the id/name arrive once, the arguments in pieces).
+    /// </summary>
+    private static async Task<AiChatMessage> ReadStreamAsync(
+        Stream stream, Action<string> onTextDelta, CancellationToken cancellationToken)
+    {
+        var content = new StringBuilder();
+        var calls = new SortedDictionary<int, (string Id, string Name, StringBuilder Args)>();
+
+        using var reader = new StreamReader(stream);
+        while (true)
+        {
+            string? line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (line is null)
+            {
+                break;
+            }
+
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string data = line[5..].Trim();
+            if (data.Length == 0)
+            {
+                continue;
+            }
+
+            if (data == "[DONE]")
+            {
+                break;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(data);
+                if (!doc.RootElement.TryGetProperty("choices", out var choices)
+                    || choices.ValueKind != JsonValueKind.Array
+                    || choices.GetArrayLength() == 0
+                    || !choices[0].TryGetProperty("delta", out var delta))
+                {
+                    continue;
+                }
+
+                if (delta.TryGetProperty("content", out var contentElement) && contentElement.ValueKind == JsonValueKind.String)
+                {
+                    string text = contentElement.GetString() ?? "";
+                    if (text.Length > 0)
+                    {
+                        content.Append(text);
+                        onTextDelta(text);
+                    }
+                }
+
+                if (delta.TryGetProperty("tool_calls", out var toolCallArray) && toolCallArray.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var call in toolCallArray.EnumerateArray())
+                    {
+                        int index = call.TryGetProperty("index", out var indexElement) && indexElement.TryGetInt32(out int parsed)
+                            ? parsed
+                            : 0;
+                        if (!calls.TryGetValue(index, out var entry))
+                        {
+                            entry = ("", "", new StringBuilder());
+                        }
+
+                        if (call.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+                        {
+                            entry.Id = id.GetString() ?? entry.Id;
+                        }
+
+                        if (call.TryGetProperty("function", out var function))
+                        {
+                            if (function.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
+                            {
+                                entry.Name = name.GetString() ?? entry.Name;
+                            }
+                            if (function.TryGetProperty("arguments", out var arguments) && arguments.ValueKind == JsonValueKind.String)
+                            {
+                                entry.Args.Append(arguments.GetString());
+                            }
+                        }
+
+                        calls[index] = entry;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // A malformed chunk must not kill the answer; keep what parsed so far.
+            }
+        }
+
+        List<AiToolCall>? toolCalls = calls.Count == 0
+            ? null
+            : calls.Values.Select(c => new AiToolCall
+            {
+                Id = c.Id,
+                Name = c.Name,
+                ArgumentsJson = c.Args.Length == 0 ? "{}" : c.Args.ToString(),
+            }).ToList();
+
+        return AiChatMessage.Assistant(content.ToString(), toolCalls);
     }
 
     /// <summary>Accepts a base URL or a full completions URL; never doubles the suffix.</summary>

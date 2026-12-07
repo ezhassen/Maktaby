@@ -2,6 +2,7 @@
     x:Class="Maktaby.Controls.WidgetAiPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="clr-namespace:Maktaby.Localization"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <Grid Margin="6">
         <Grid.RowDefinitions>
@@ -14,7 +15,7 @@
         <Expander
             Grid.Row="0"
             Margin="0,0,0,6"
-            Header="Connection"
+            Header="{loc:LocKey Ai.Connection}"
             IsExpanded="False">
             <Grid Margin="0,6,0,0">
                 <Grid.RowDefinitions>
@@ -35,7 +36,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Endpoint (OpenAI-compatible)" />
+                        Text="{loc:LocKey Ai.Endpoint}" />
                     <ui:TextBox
                         Margin="0,4,0,0"
                         PlaceholderText="https://api.openai.com/v1"
@@ -49,7 +50,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Model" />
+                        Text="{loc:LocKey Ai.Model}" />
                     <ui:TextBox
                         Margin="0,4,0,0"
                         PlaceholderText="gpt-4o-mini"
@@ -64,7 +65,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="API key (kept in Windows Credential Manager)" />
+                        Text="{loc:LocKey Ai.ApiKey}" />
                     <PasswordBox x:Name="AiKeyBox" Margin="0,4,0,0" />
                 </StackPanel>
 
@@ -74,6 +75,7 @@
                     Grid.ColumnSpan="3">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
@@ -86,9 +88,15 @@
                         TextWrapping="Wrap" />
                     <ui:Button
                         Grid.Column="1"
+                        Margin="0,0,8,0"
+                        Appearance="Secondary"
+                        Click="AiClearChat_Click"
+                        Content="{loc:LocKey Ai.NewChat}" />
+                    <ui:Button
+                        Grid.Column="2"
                         Appearance="Secondary"
                         Click="AiSaveConnection_Click"
-                        Content="Save connection" />
+                        Content="{loc:LocKey Ai.SaveConnection}" />
                 </Grid>
             </Grid>
         </Expander>
@@ -99,7 +107,9 @@
             Background="Transparent"
             BorderThickness="0"
             ItemsSource="{Binding Messages}"
-            ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            ScrollViewer.CanContentScroll="False"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            VirtualizingPanel.IsVirtualizing="False">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Margin="0,2,0,6">
@@ -139,7 +149,7 @@
                 MaxHeight="120"
                 AcceptsReturn="True"
                 KeyDown="AiPromptBox_KeyDown"
-                PlaceholderText="Ask to create or change the widget..."
+                PlaceholderText="{loc:LocKey Ai.PromptPlaceholder}"
                 Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}"
                 TextWrapping="Wrap"
                 VerticalScrollBarVisibility="Auto" />
@@ -149,22 +159,22 @@
                 VerticalAlignment="Bottom"
                 Appearance="Secondary"
                 Click="AiSendPreview_Click"
-                Content="Send preview"
-                ToolTip="Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot." />
+                Content="{loc:LocKey Ai.SendPreview}"
+                ToolTip="{loc:LocKey Ai.SendPreviewTooltip}" />
             <ui:Button
                 Grid.Column="2"
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
                 Appearance="Primary"
                 Click="AiSend_Click"
-                Content="Send" />
+                Content="{loc:LocKey Ai.Send}" />
             <ui:Button
                 Grid.Column="3"
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
                 Appearance="Secondary"
                 Click="AiStop_Click"
-                Content="Stop" />
+                Content="{loc:LocKey Ai.Stop}" />
         </Grid>
     </Grid>
 </UserControl>

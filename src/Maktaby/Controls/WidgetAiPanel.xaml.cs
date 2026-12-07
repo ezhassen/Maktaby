@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace Maktaby.Controls;
 
@@ -14,6 +15,7 @@ namespace Maktaby.Controls;
 public partial class WidgetAiPanel : UserControl
 {
     private WidgetAiViewModel? _vm;
+    private bool _scrollQueued;
 
     public WidgetAiPanel() => InitializeComponent();
 
@@ -36,6 +38,7 @@ public partial class WidgetAiPanel : UserControl
         try { _vm.Messages.CollectionChanged -= OnMessagesChanged; } catch { }
         try { _vm.Stop(); } catch { }
         _vm = null;
+        _scrollQueued = false;
     }
 
     private void AiSend_Click(object sender, RoutedEventArgs e) => _ = _vm?.SendAsync();
@@ -50,6 +53,8 @@ public partial class WidgetAiPanel : UserControl
         AiKeyBox.Clear();
     }
 
+    private void AiClearChat_Click(object sender, RoutedEventArgs e) => _vm?.ClearConversation();
+
     private void AiPromptBox_KeyDown(object sender, KeyEventArgs e)
     {
         // Ctrl+Enter sends; plain Enter stays a newline in the multi-line prompt.
@@ -62,13 +67,33 @@ public partial class WidgetAiPanel : UserControl
 
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_vm is null || _scrollQueued || AiMessagesList.Items.Count == 0)
+        {
+            return;
+        }
+
+        // Never scroll synchronously from inside the notification: ScrollIntoView forces layout
+        // while the item generator is still processing this very change, which corrupts its
+        // accumulated count when a history is restored (or answers stream in quickly).
+        _scrollQueued = true;
         try
         {
-            if (AiMessagesList.Items.Count > 0)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
             {
-                AiMessagesList.ScrollIntoView(AiMessagesList.Items[^1]);
-            }
+                _scrollQueued = false;
+                try
+                {
+                    if (_vm is not null && AiMessagesList.Items.Count > 0)
+                    {
+                        AiMessagesList.ScrollIntoView(AiMessagesList.Items[^1]);
+                    }
+                }
+                catch { }
+            }));
         }
-        catch { }
+        catch
+        {
+            _scrollQueued = false;
+        }
     }
 }

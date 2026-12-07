@@ -206,4 +206,7 @@ public static class Win32Constants
     public const uint CRED_TYPE_GENERIC = 1;
     public const uint CRED_PERSIST_LOCAL_MACHINE = 2;
     public const int ERROR_NOT_FOUND = 1168;
+
+    // PrintWindow flags: render the full window content (needed for WPF/DirectX windows)
+    public const uint PW_RENDERFULLCONTENT = 0x00000002;
 }

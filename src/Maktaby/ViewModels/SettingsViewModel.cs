@@ -132,6 +132,24 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         set => SetField(ref _checkForUpdatesOnStartup, value);
     }
 
+    private string _aiEndpoint = "";
+
+    /// <summary>OpenAI-compatible endpoint for the widget assistant. The API key is not here:
+    /// it lives in the Windows Credential Manager (saved from the AI section's key box).</summary>
+    public string AiEndpoint
+    {
+        get => _aiEndpoint;
+        set => SetField(ref _aiEndpoint, value);
+    }
+
+    private string _aiModel = "";
+
+    public string AiModel
+    {
+        get => _aiModel;
+        set => SetField(ref _aiModel, value);
+    }
+
     private string _selectedLogLevelOption = "Warning";
     public string SelectedLogLevelOption
     {
@@ -454,6 +472,8 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
             _ => "Auto"
         };
         CheckForUpdatesOnStartup = s.CheckForUpdatesOnStartup;
+        AiEndpoint = s.AiEndpoint ?? "";
+        AiModel = s.AiModel ?? "";
 
         DefaultBoxTransparencyValue = s.DefaultBoxTransparencyValue;
         DefaultBoxBackColor = s.DefaultBoxBackColor;
@@ -692,6 +712,8 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         _liveWallpaperPreloadMaxMB = s.LiveWallpaperPreloadMaxMB;
         s.UpdateChannel = _updateChannelOption;
         s.CheckForUpdatesOnStartup = _checkForUpdatesOnStartup;
+        s.AiEndpoint = string.IsNullOrWhiteSpace(_aiEndpoint) ? null : _aiEndpoint.Trim();
+        s.AiModel = string.IsNullOrWhiteSpace(_aiModel) ? null : _aiModel.Trim();
         // Language is applied live by the ComboBox setter (ApplyLanguage already persisted
         // it); mirror it here so Save writes the current choice even if it was set before
         // this window opened.

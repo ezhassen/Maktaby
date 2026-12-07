@@ -359,6 +359,12 @@ public static partial class User32
     [LibraryImport("user32.dll")]
     public static partial int ReleaseDC(IntPtr hwnd, IntPtr dc);
 
+    /// <summary>Asks the window to draw itself into <paramref name="hdc"/>; with
+    /// <c>PW_RENDERFULLCONTENT</c> this also captures DirectX/WPF-composed content.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+
     // Monitors
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

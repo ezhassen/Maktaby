@@ -27,6 +27,9 @@ public sealed class WidgetAgentContext
     /// <summary>Upper bound on model turns per user prompt (each turn may run several tools).</summary>
     public int MaxSteps { get; init; } = 12;
 
+    /// <summary>Receives each streamed fragment of the assistant's text, for live display.</summary>
+    public Action<string>? OnTextDelta { get; set; }
+
     /// <summary>Full conversation kept across prompts (the system prompt is not stored here).</summary>
     public List<AiChatMessage> Messages { get; } = new();
 }

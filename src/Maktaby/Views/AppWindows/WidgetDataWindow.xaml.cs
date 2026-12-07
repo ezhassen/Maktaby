@@ -49,7 +49,9 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
             : new ViewModels.WidgetAiViewModel(
                 App.Services.GetRequiredService<IWidgetAgent>(),
                 App.Services.GetRequiredService<IAiKeyStore>(),
-                App.Services.GetRequiredService<ISettingsService>());
+                App.Services.GetRequiredService<ISettingsService>(),
+                App.Services.GetRequiredService<IAiConversationStore>(),
+                App.Services.GetRequiredService<IDispatcher>());
         _originalSlug = slug;
         _isNew = isNew;
         // Duplicate answers come from the service (new mode only — edit mode disables
@@ -117,7 +119,8 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
         RefreshPreview();
         _ai.AttachTools(
             new WebWidgetAgentTools(_vm, () => _previewControl, RefreshPreview),
-            WebWidgetAgentTools.BuildSystemPrompt(_originalSlug));
+            WebWidgetAgentTools.BuildSystemPrompt(_originalSlug),
+            string.IsNullOrWhiteSpace(_originalSlug) ? null : "web:" + _originalSlug);
         _ai.PreviewProvider = CapturePreviewForAgentAsync;
     }
 

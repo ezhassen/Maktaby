@@ -102,60 +102,52 @@ Tools (implemented by the UI layer, dispatched by the agent)
 
 ## Open decisions
 
-- Whether the native preview moves to a child process (v1 runs it in-process after an explicit
-  danger confirmation; out-of-process is the recommended hardening step).
-- Whether conversations are persisted per draft or kept in memory.
+- Whether conversations should be scoped per draft instead of per saved widget (today an
+  unsaved new widget starts a fresh chat each time the editor opens).
 - Which model is the default (the endpoint is user-configurable either way).
 
 ## Implementation state (2026-12-07)
 
-Landed for the **web editor**:
+Landed:
 
-- `Core`: `AiModels`, `IAiChatProvider`, `OpenAiCompatibleChatProvider` (OpenAI-compatible HTTP +
-  function tools), `IWidgetAgent`/`IWidgetAgentTools`, `WidgetAgent` (bounded tool loop),
-  `IAiKeyStore`.
-- `Maktaby.Native`: Credential Manager interop (`Advapi32`, `CredentialManager`) - verified live
+- **Core**: `AiModels` (text, images, tool calls), `IAiChatProvider`,
+  `OpenAiCompatibleChatProvider` (OpenAI-compatible HTTP, function tools, **SSE streaming**),
+  `IWidgetAgent`/`IWidgetAgentTools`, `WidgetAgent` (bounded tool loop), `IAiKeyStore`,
+  `IAiConversationStore` + `AiConversationStore` (per-target JSON history, images never stored).
+- **Maktaby.Native**: Credential Manager interop (`Advapi32`, `CredentialManager`) - verified live
   (write/read/delete round-trip).
-- App: `AiKeyStore`, `AiEndpoint`/`AiModel` in `UserSettings`, `WebWidgetAgentTools` (read/write/
-  edit html/css/js, manifest fields, preview check), `WidgetAiViewModel`, and the shared
-  `WidgetAiPanel` hosted in an **AI tab** of `WidgetDataWindow`.
-- The agent edits the in-memory editor documents only. The existing preview refreshes, and
-  **Save remains the only write** to `UserWidgets/`.
-
-Landed for the **native editor**:
-
-- `INativeWidgetService.CreateUserWidget/UpdateUserWidget` - write `nwidget.json` + C# sources,
-  drop stale `.cs` files on update, unload cached assemblies.
-- `NativeWidgetEditorWindow` - manifest fields, AvalonEdit C# source tabs, the shared AI panel,
-  compile check, consented in-process preview, and Save/Cancel on a throwaway
-  `WidgetDrafts/<guid>` folder (deleted on close).
-- `NativeWidgetAgentTools` - read/write/edit sources, update the manifest, compile; it cannot run
-  the preview.
-- Gallery: a "New native widget" action, and Edit on a user native widget opens the editor
-  (built-ins still open their folder).
-- Compile diagnostics come from the real `NativeWidgetService.GetAssemblyPath` pipeline, so the
-  editor checks exactly what loading will do.
-- Native assistant quality: its system prompt carries a layout/theming contract (stretching root,
-  star sizing, real centering, theme brushes in `OnApplyTheme`, never `SystemColors`),
-  `compile_widget` appends the target size and layout hints to a successful compile, and the
-  preview renders at the manifest size, centered.
-- **Send preview** in the AI panel: refreshes the preview first, sends the render issues when it
-  fails, otherwise a PNG screenshot as OpenAI image content (vision-capable model required). For
-  native widgets it compiles first and captures only an already-running preview - it never starts
-  one, since running widget code stays a consented action.
-- The provider supports image content (`AiImage` on a user message); after a run, the screenshot
-  is replaced in the history by a text marker so it is not resent on every later turn.
+- **Secrets/settings**: `AiKeyStore` (Credential Manager), `AiEndpoint`/`AiModel` in
+  `UserSettings`, and a **Settings → AI Assistant (Preview)** section with endpoint, model and the
+  key box.
+- **Web editor** (`WidgetDataWindow`): the shared `WidgetAiPanel` in an AI tab, with
+  `WebWidgetAgentTools` (read/write/edit html/css/js, manifest fields, preview check).
+- **Native editor** (`NativeWidgetEditorWindow`): manifest fields, AvalonEdit C# tabs (the AI can
+  **create new source files**), compile diagnostics, isolated preview, save/trust flow, and
+  `NativeWidgetAgentTools` (read/write/edit sources, manifest, compile).
+- **Send preview**: refreshes the preview, sends the render issues as text when it fails, else a
+  **PNG screenshot** as image content (web: WebView2 capture; native: `PrintWindow` of the isolated
+  preview window).
+- **Streaming**: assistant text appears as it arrives, and the history persists per widget
+  (`web:<slug>` / `native:<slug>`) so reopening the editor resumes the chat.
+- **Isolated preview**: `Run preview` launches `Maktaby.exe --widget-preview <draft>`; the child
+  skips the single-instance guard and its `OnExit` returns early (no snapshot save, no icon
+  restore). Verified live: the child window hosted a compiled probe widget and the capture
+  produced a PNG.
+- **Localization**: the new AI panel and native editor strings are in `Langs/en.xlf` and
+  `Langs/ar.xlf` (437 units each, same key set).
 
 Verified headlessly: the agent loop with a scripted provider (tool call → result fed back → final
 answer), the web tools against the real `WidgetDataViewModel`, the native tools against a fake edit
-session, and `NativeWidgetCompiler` on a valid and an invalid source (0 vs 5 errors).
+session, SSE parsing (text deltas + tool-call fragments), conversation persistence, streaming UI
+updates, and `NativeWidgetCompiler` on a valid and an invalid source (0 vs 5 errors).
 
-Not started:
+Remaining:
 
-- A Settings-window section for the AI connection (it lives in the AI panel for now).
-- Out-of-process native preview; agent-created new source files; conversation persistence;
-  streaming responses; `file:` blocking in the web preview; localization of the new editor strings.
-- Manual UI pass in the running app (open both editors, ask the assistant, run the preview, save).
+- **Manual UI pass** in the running app: open both editors, ask the assistant, send a preview,
+  run the isolated preview, save.
+- The Arabic translations of the new strings are authored but not reviewed by a native speaker.
+- `WidgetSlugRules` validation messages are still English-only.
+- The web preview still allows `file:` requests from AI drafts.
 
 
 ## Related

@@ -19,6 +19,8 @@ public interface INativeWidgetEditSession
 
     string ReadFile(string fileName);
 
+    /// <summary>Replaces a source file's content, creating it (and its editor tab) when the
+    /// file name is new. Only <c>.cs</c> file names are accepted.</summary>
     void WriteFile(string fileName, string content);
 
     /// <summary>Merges the JSON object's known fields into the editor's manifest fields.</summary>
@@ -46,7 +48,7 @@ public sealed class NativeWidgetAgentTools : IWidgetAgentTools
         new()
         {
             Name = "write_widget_file",
-            Description = "Replace one file: a C# source file name, or 'manifest' whose content is a JSON object.",
+            Description = "Write a C# source file: replaces its content, or creates it when the file name is new. Use 'manifest' to update the manifest with a JSON object instead.",
             ParametersJson = """{"type":"object","properties":{"file":{"type":"string"},"content":{"type":"string"}},"required":["file","content"]}""",
         },
         new()
@@ -174,6 +176,8 @@ public sealed class NativeWidgetAgentTools : IWidgetAgentTools
 
             Rules:
             - Use the tools to read and change files; do not paste whole files into the chat.
+            - write_widget_file creates a new .cs file when the name is new: keep one widget
+              class per file and never declare the same type twice.
             - Keep the widget self-contained: no network, file system, process launch or reflection
               unless the user explicitly asks for it.
             - After every change call compile_widget and fix every reported error and layout hint.
@@ -205,8 +209,11 @@ public sealed class NativeWidgetAgentTools : IWidgetAgentTools
             return "Manifest updated.";
         }
 
+        bool existed = _session.SourceFileNames.Contains(file, StringComparer.OrdinalIgnoreCase);
         _session.WriteFile(file, content);
-        return $"Wrote {content?.Length ?? 0} characters to {file}.";
+        return existed
+            ? $"Wrote {content?.Length ?? 0} characters to {file}."
+            : $"Created {file} with {content?.Length ?? 0} characters.";
     }
 
     private string EditWidgetFile(string file, string find, string replace, bool all)

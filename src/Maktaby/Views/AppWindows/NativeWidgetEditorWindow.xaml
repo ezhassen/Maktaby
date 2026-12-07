@@ -4,8 +4,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:appwin="clr-namespace:Maktaby.Views.AppWindows"
     xmlns:controls="clr-namespace:Maktaby.Controls"
+    xmlns:loc="clr-namespace:Maktaby.Localization"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="Native Widget"
+    Title="{loc:LocKey NativeEditor.Title}"
     Width="1200"
     Height="780"
     MinWidth="900"
@@ -56,7 +57,7 @@
                         FontSize="11"
                         FontWeight="SemiBold"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Name (folder)" />
+                        Text="{loc:LocKey NativeEditor.NameFolder}" />
                     <ui:TextBox
                         x:Name="NameBox"
                         Margin="0,4,0,0"
@@ -71,7 +72,7 @@
                         FontSize="11"
                         FontWeight="SemiBold"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Description" />
+                        Text="{loc:LocKey NativeEditor.Description}" />
                     <ui:TextBox
                         x:Name="DescBox"
                         Margin="0,4,0,0"
@@ -82,7 +83,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Width" />
+                        Text="{loc:LocKey NativeEditor.Width}" />
                     <ui:TextBox
                         x:Name="WidthBox"
                         Width="80"
@@ -94,7 +95,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Height" />
+                        Text="{loc:LocKey NativeEditor.Height}" />
                     <ui:TextBox
                         x:Name="HeightBox"
                         Width="80"
@@ -106,7 +107,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Version" />
+                        Text="{loc:LocKey NativeEditor.Version}" />
                     <ui:TextBox
                         x:Name="VersionBox"
                         Width="90"
@@ -123,14 +124,14 @@
                         <CheckBox
                             x:Name="ResizableBox"
                             Margin="0,0,16,0"
-                            Content="Resizable" />
+                            Content="{loc:LocKey NativeEditor.Resizable}" />
                         <CheckBox
                             x:Name="SupportsThemeBox"
                             Margin="0,0,16,0"
-                            Content="Supports theme" />
+                            Content="{loc:LocKey NativeEditor.SupportsTheme}" />
                         <CheckBox
                             x:Name="ShowTitleBarBox"
-                            Content="Show host title bar" />
+                            Content="{loc:LocKey NativeEditor.ShowTitleBar}" />
                     </WrapPanel>
                     <TextBlock
                         Margin="0,0,0,0"
@@ -138,7 +139,7 @@
                         VerticalAlignment="Center"
                         FontSize="11"
                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                        Text="C# / WPF plugin · compiled with the app's own Roslyn pipeline" />
+                        Text="{loc:LocKey NativeEditor.Hint}" />
                 </Grid>
             </Grid>
         </Border>
@@ -152,7 +153,7 @@
             </Grid.ColumnDefinitions>
 
             <TabControl x:Name="EditorTabs" Grid.Column="0">
-                <TabItem Header="AI (Preview)">
+                <TabItem Header="{loc:LocKey Ai.Title}">
                     <controls:WidgetAiPanel x:Name="AiPanel" />
                 </TabItem>
             </TabControl>
@@ -187,17 +188,17 @@
                                 FontSize="11"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Preview" />
+                                Text="{loc:LocKey NativeEditor.Preview}" />
                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                                 <ui:Button
                                     Appearance="Transparent"
                                     Click="Check_Click"
-                                    Content="Check" />
+                                    Content="{loc:LocKey NativeEditor.Check}" />
                                 <ui:Button
                                     Margin="4,0,0,0"
                                     Appearance="Transparent"
                                     Click="RunPreview_Click"
-                                    Content="Run preview" />
+                                    Content="{loc:LocKey NativeEditor.RunPreview}" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -209,7 +210,16 @@
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="6">
-                        <ContentControl x:Name="PreviewHost" />
+                        <ContentControl x:Name="PreviewHost">
+                            <TextBlock
+                                Margin="12"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{loc:LocKey NativeEditor.PreviewHint}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </ContentControl>
                     </Border>
 
                     <Border
@@ -224,7 +234,7 @@
                                 x:Name="DiagnosticsText"
                                 FontFamily="Consolas"
                                 FontSize="11"
-                                Text="Compile the widget to see diagnostics."
+                                Text="{loc:LocKey NativeEditor.DiagnosticsDefault}"
                                 TextWrapping="Wrap" />
                         </ScrollViewer>
                     </Border>
@@ -243,20 +253,19 @@
                     x:Name="StorageText"
                     VerticalAlignment="Center"
                     FontSize="11"
-                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                    Text="Saved to %LocalAppData%\Maktaby\UserWidgets" />
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <ui:Button
                         x:Name="CancelButton"
                         Appearance="Secondary"
                         Click="Cancel_Click"
-                        Content="Cancel" />
+                        Content="{loc:LocKey Section.Settings.Cancel}" />
                     <ui:Button
                         x:Name="SaveButton"
                         Margin="8,0,0,0"
                         Appearance="Primary"
                         Click="Save_Click"
-                        Content="Save" />
+                        Content="{loc:LocKey Section.Settings.Save}" />
                 </StackPanel>
             </Grid>
         </Border>

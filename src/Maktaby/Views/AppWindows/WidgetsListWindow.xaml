@@ -159,7 +159,7 @@
                     Margin="8,0,0,0"
                     Appearance="Secondary"
                     Click="NewNative_Click"
-                    Content="New native widget" />
+                    Content="{loc:LocKey WidgetsList.NewNativeWidget}" />
                 <ui:Button
                     Margin="8,0,0,0"
                     Appearance="Secondary"
