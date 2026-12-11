@@ -124,9 +124,10 @@ Landed:
 - **Native editor** (`NativeWidgetEditorWindow`): manifest fields, AvalonEdit C# tabs (the AI can
   **create new source files**), compile diagnostics, isolated preview, save/trust flow, and
   `NativeWidgetAgentTools` (read/write/edit sources, manifest, compile).
-- **Send preview**: refreshes the preview, sends the render issues as text when it fails, else a
-  **PNG screenshot** as image content (web: WebView2 capture; native: `PrintWindow` of the isolated
-  preview window).
+- **Attach preview**: refreshes the preview and attaches it to the next message for review - the
+  render issues as editable draft text when it fails, else a **PNG screenshot** shown as a removable
+  thumbnail in the composer (web: WebView2 capture; native: `PrintWindow` of the isolated preview
+  window). Nothing reaches the model until the user presses **Send**.
 - **Streaming**: assistant text appears as it arrives, and the history persists per widget
   (`web:<slug>` / `native:<slug>`) so reopening the editor resumes the chat.
 - **Isolated preview**: `Run preview` launches `Maktaby.exe --widget-preview <draft>`; the child
@@ -134,7 +135,7 @@ Landed:
   restore). Verified live: the child window hosted a compiled probe widget and the capture
   produced a PNG.
 - **Localization**: the new AI panel and native editor strings are in `Langs/en.xlf` and
-  `Langs/ar.xlf` (437 units each, same key set).
+  `Langs/ar.xlf` (445 units each, same key set).
 
 Verified headlessly: the agent loop with a scripted provider (tool call → result fed back → final
 answer), the web tools against the real `WidgetDataViewModel`, the native tools against a fake edit

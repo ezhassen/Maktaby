@@ -3,11 +3,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:loc="clr-namespace:Maktaby.Localization"
+    xmlns:conv="clr-namespace:Maktaby.Converters"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <UserControl.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </UserControl.Resources>
     <Grid Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -135,7 +140,45 @@
             Text="{Binding Status}"
             TextWrapping="Wrap" />
 
-        <Grid Grid.Row="3">
+        <Border
+            Grid.Row="3"
+            Margin="0,0,0,6"
+            Padding="8"
+            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Visibility="{Binding HasAttachedPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Image
+                    Grid.Column="0"
+                    Width="112"
+                    Height="72"
+                    Margin="0,0,8,0"
+                    Source="{Binding AttachedPreviewImage}"
+                    Stretch="Uniform"
+                    Visibility="{Binding HasAttachedPreviewImage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Text="{Binding AttachedPreview.Caption}"
+                    TextWrapping="Wrap" />
+                <ui:Button
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Appearance="Transparent"
+                    Click="AiRemovePreview_Click"
+                    Content="{loc:LocKey Ai.RemovePreview}" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -158,9 +201,9 @@
                 Margin="8,0,0,0"
                 VerticalAlignment="Bottom"
                 Appearance="Secondary"
-                Click="AiSendPreview_Click"
-                Content="{loc:LocKey Ai.SendPreview}"
-                ToolTip="{loc:LocKey Ai.SendPreviewTooltip}" />
+                Click="AiAttachPreview_Click"
+                Content="{loc:LocKey Ai.AttachPreview}"
+                ToolTip="{loc:LocKey Ai.AttachPreviewTooltip}" />
             <ui:Button
                 Grid.Column="2"
                 Margin="8,0,0,0"

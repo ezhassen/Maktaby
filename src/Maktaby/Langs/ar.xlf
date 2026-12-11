@@ -401,6 +401,13 @@
   <unit id="Ai.PromptPlaceholder"><segment><source>Ask to create or change the widget...</source><target>اطلب إنشاء الودجت أو تعديله...</target></segment></unit>
   <unit id="Ai.SendPreview"><segment><source>Send preview</source><target>إرسال المعاينة</target></segment></unit>
   <unit id="Ai.SendPreviewTooltip"><segment><source>Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot.</source><target>يحدّث المعاينة ويرسلها إلى المساعد: الأخطاء إن فشلت، وإلا صورة من الشاشة.</target></segment></unit>
+  <unit id="Ai.AttachPreview"><segment><source>Attach preview</source><target>إرفاق المعاينة</target></segment></unit>
+  <unit id="Ai.AttachPreviewTooltip"><segment><source>Refresh the preview and attach it here for review. Nothing is sent until you press Send.</source><target>يحدّث المعاينة ويرفقها هنا للمراجعة. لا يُرسل شيء حتى تضغط إرسال.</target></segment></unit>
+  <unit id="Ai.PreviewAttached"><segment><source>Preview attached — review it, edit the message if needed, then press Send.</source><target>أُرفقت المعاينة — راجعها وعدّل الرسالة إن لزم، ثم اضغط إرسال.</target></segment></unit>
+  <unit id="Ai.PreviewErrorsAttached"><segment><source>Preview errors attached — review the message, then press Send.</source><target>أُرفقت أخطاء المعاينة — راجع الرسالة، ثم اضغط إرسال.</target></segment></unit>
+  <unit id="Ai.RemovePreview"><segment><source>Remove</source><target>إزالة</target></segment></unit>
+  <unit id="Ai.PreviewScreenshotCaption"><segment><source>Preview screenshot</source><target>صورة المعاينة</target></segment></unit>
+  <unit id="Ai.PreviewIssuesCaption"><segment><source>Preview errors</source><target>أخطاء المعاينة</target></segment></unit>
   <unit id="Ai.Send"><segment><source>Send</source><target>إرسال</target></segment></unit>
   <unit id="Ai.Stop"><segment><source>Stop</source><target>إيقاف</target></segment></unit>
   <unit id="Ai.PreviewHint"><segment><source>Preview feature - review every change before saving.</source><target>ميزة معاينة - راجع كل تغيير قبل الحفظ.</target></segment></unit>

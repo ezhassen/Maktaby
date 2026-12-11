@@ -4,7 +4,9 @@ using Maktaby.Core.Models;
 using Maktaby.Localization;
 using Maktaby.Settings;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Text;
+using System.Windows.Media.Imaging;
 
 namespace Maktaby.ViewModels;
 
@@ -71,6 +73,20 @@ public sealed partial class WidgetAiViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
+    /// <summary>Preview captured for the next message. Nothing is sent until the user presses Send.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachedPreview))]
+    private PreviewAttachment? _attachedPreview;
+
+    /// <summary>Thumbnail of the attached screenshot, for review in the composer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachedPreviewImage))]
+    private BitmapSource? _attachedPreviewImage;
+
+    public bool HasAttachedPreview => AttachedPreview is not null;
+
+    public bool HasAttachedPreviewImage => AttachedPreviewImage is not null;
+
     /// <summary>Binds the agent to this editor session (documents, manifest, preview) and
     /// resumes the stored conversation when a key is given.</summary>
     public void AttachTools(IWidgetAgentTools tools, string systemPrompt, string? conversationKey = null)
@@ -103,6 +119,7 @@ public sealed partial class WidgetAiViewModel : ObservableObject
     /// <summary>Drops the visible and stored conversation for this editor target.</summary>
     public void ClearConversation()
     {
+        ClearAttachedPreview();
         Messages.Clear();
         _context?.Messages.Clear();
         if (!string.IsNullOrEmpty(_conversationKey))
@@ -114,23 +131,34 @@ public sealed partial class WidgetAiViewModel : ObservableObject
 
     public async Task SendAsync()
     {
+        var attachment = AttachedPreview;
         string prompt = (Prompt ?? "").Trim();
+        if (prompt.Length == 0)
+        {
+            prompt = (attachment?.SuggestedPrompt ?? "").Trim();
+        }
         if (prompt.Length == 0)
         {
             return;
         }
 
-        if (await RunPromptAsync(prompt, image: null))
+        AiImage? image = attachment?.ImagePng is { Length: > 0 } png
+            ? new AiImage("image/png", Convert.ToBase64String(png))
+            : null;
+
+        if (await RunPromptAsync(prompt, image))
         {
             Prompt = "";
+            ClearAttachedPreview();
         }
     }
 
     /// <summary>
-    /// Refreshes the preview and sends it to the agent: the render issues when there are any,
-    /// otherwise a screenshot the model can look at.
+    /// Refreshes the preview and attaches it to the next message for review: the render issues
+    /// when there are any, otherwise a screenshot shown as a thumbnail in the composer. Nothing
+    /// is sent to the model here - <see cref="SendAsync"/> does that when the user presses Send.
     /// </summary>
-    public async Task SendPreviewAsync()
+    public async Task AttachPreviewAsync()
     {
         if (IsBusy)
         {
@@ -155,23 +183,87 @@ public sealed partial class WidgetAiViewModel : ObservableObject
             return;
         }
 
+        AttachPreview(capture);
+    }
+
+    private void AttachPreview(PreviewCapture capture)
+    {
         if (capture.Issues.Count > 0)
         {
-            await RunPromptAsync(
-                Loc.Get("Ai.FixIssues") + "\n- " + string.Join("\n- ", capture.Issues),
-                image: null);
+            string suggested = Loc.Get("Ai.FixIssues") + "\n- " + string.Join("\n- ", capture.Issues);
+            AttachedPreview = new PreviewAttachment
+            {
+                Issues = capture.Issues,
+                SuggestedPrompt = suggested,
+                Caption = Loc.Get("Ai.PreviewIssuesCaption"),
+            };
+            AttachedPreviewImage = null;
+            MergeIssuePromptIntoComposer(suggested, capture.Issues);
+            Status = Loc.Get("Ai.PreviewErrorsAttached");
             return;
         }
 
         if (capture.ImagePng is null)
         {
-            await RunPromptAsync(Loc.Get("Ai.NoCapture"), image: null);
+            Status = Loc.Get("Ai.NoCapture");
             return;
         }
 
-        await RunPromptAsync(
-            Loc.Get("Ai.ScreenshotPrompt"),
-            new AiImage("image/png", Convert.ToBase64String(capture.ImagePng)));
+        string screenshotPrompt = Loc.Get("Ai.ScreenshotPrompt");
+        AttachedPreview = new PreviewAttachment
+        {
+            ImagePng = capture.ImagePng,
+            SuggestedPrompt = screenshotPrompt,
+            Caption = Loc.Get("Ai.PreviewScreenshotCaption"),
+        };
+        AttachedPreviewImage = DecodePreviewImage(capture.ImagePng);
+        if (string.IsNullOrWhiteSpace(Prompt))
+        {
+            Prompt = screenshotPrompt;
+        }
+        Status = Loc.Get("Ai.PreviewAttached");
+    }
+
+    private void MergeIssuePromptIntoComposer(string suggested, IReadOnlyList<string> issues)
+    {
+        string current = (Prompt ?? "").Trim();
+        if (current.Length == 0)
+        {
+            Prompt = suggested;
+            return;
+        }
+
+        // Keep the user's own wording, but make the errors part of the draft they review and send.
+        if (!issues.All(issue => current.Contains(issue, StringComparison.Ordinal)))
+        {
+            Prompt = current + "\n\n" + suggested;
+        }
+    }
+
+    /// <summary>Drops the attached preview without sending it.</summary>
+    public void ClearAttachedPreview()
+    {
+        AttachedPreview = null;
+        AttachedPreviewImage = null;
+    }
+
+    private static BitmapSource? DecodePreviewImage(byte[] png)
+    {
+        try
+        {
+            using var stream = new MemoryStream(png);
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<bool> RunPromptAsync(string prompt, AiImage? image)
@@ -400,6 +492,19 @@ public sealed class WidgetAiEntry : System.ComponentModel.INotifyPropertyChanged
     }
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+}
+
+/// <summary>A preview captured for review and attached to the next outgoing message.</summary>
+public sealed class PreviewAttachment
+{
+    public byte[]? ImagePng { get; init; }
+
+    public IReadOnlyList<string> Issues { get; init; } = Array.Empty<string>();
+
+    /// <summary>Message drafted for this attachment; used when the composer is left empty.</summary>
+    public string SuggestedPrompt { get; init; } = "";
+
+    public string Caption { get; init; } = "";
 }
 
 /// <summary>Result of reading the live preview: render issues, or a PNG when it is healthy.</summary>

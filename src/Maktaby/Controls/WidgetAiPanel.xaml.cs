@@ -43,7 +43,9 @@ public partial class WidgetAiPanel : UserControl
 
     private void AiSend_Click(object sender, RoutedEventArgs e) => _ = _vm?.SendAsync();
 
-    private void AiSendPreview_Click(object sender, RoutedEventArgs e) => _ = _vm?.SendPreviewAsync();
+    private void AiAttachPreview_Click(object sender, RoutedEventArgs e) => _ = _vm?.AttachPreviewAsync();
+
+    private void AiRemovePreview_Click(object sender, RoutedEventArgs e) => _vm?.ClearAttachedPreview();
 
     private void AiStop_Click(object sender, RoutedEventArgs e) => _vm?.Stop();
 

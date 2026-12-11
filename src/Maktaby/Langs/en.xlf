@@ -416,6 +416,13 @@
   <unit id="Ai.PromptPlaceholder"><segment><source>Ask to create or change the widget...</source><target>Ask to create or change the widget...</target></segment></unit>
   <unit id="Ai.SendPreview"><segment><source>Send preview</source><target>Send preview</target></segment></unit>
   <unit id="Ai.SendPreviewTooltip"><segment><source>Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot.</source><target>Refresh the preview and send it to the assistant: the errors if it fails, otherwise a screenshot.</target></segment></unit>
+  <unit id="Ai.AttachPreview"><segment><source>Attach preview</source><target>Attach preview</target></segment></unit>
+  <unit id="Ai.AttachPreviewTooltip"><segment><source>Refresh the preview and attach it here for review. Nothing is sent until you press Send.</source><target>Refresh the preview and attach it here for review. Nothing is sent until you press Send.</target></segment></unit>
+  <unit id="Ai.PreviewAttached"><segment><source>Preview attached — review it, edit the message if needed, then press Send.</source><target>Preview attached — review it, edit the message if needed, then press Send.</target></segment></unit>
+  <unit id="Ai.PreviewErrorsAttached"><segment><source>Preview errors attached — review the message, then press Send.</source><target>Preview errors attached — review the message, then press Send.</target></segment></unit>
+  <unit id="Ai.RemovePreview"><segment><source>Remove</source><target>Remove</target></segment></unit>
+  <unit id="Ai.PreviewScreenshotCaption"><segment><source>Preview screenshot</source><target>Preview screenshot</target></segment></unit>
+  <unit id="Ai.PreviewIssuesCaption"><segment><source>Preview errors</source><target>Preview errors</target></segment></unit>
   <unit id="Ai.Send"><segment><source>Send</source><target>Send</target></segment></unit>
   <unit id="Ai.Stop"><segment><source>Stop</source><target>Stop</target></segment></unit>
   <unit id="Ai.PreviewHint"><segment><source>Preview feature - review every change before saving.</source><target>Preview feature - review every change before saving.</target></segment></unit>
