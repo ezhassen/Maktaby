@@ -43,13 +43,7 @@ public static class StartupManager
 
                 object? value = key.GetValue(AppName);
                 if (value is string s)
-                {
-                    // The value may include a launch flag (e.g. /WindowsStartup); compare only
-                    // the executable token.
-                    var token = s.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-                    token = token.Trim('"').Trim();
-                    return string.Equals(token, exe, StringComparison.OrdinalIgnoreCase);
-                }
+                    return string.Equals(ParseExecutable(s), exe, StringComparison.OrdinalIgnoreCase);
                 return false;
             }
             catch (Exception ex)
@@ -58,6 +52,23 @@ public static class StartupManager
                 return false;
             }
         }
+    }
+
+    /// <summary>
+    /// Extracts the executable from a Run-key command line. A quoted path may contain spaces
+    /// (the default install lives under Program Files), so only the quoted span is the path.
+    /// </summary>
+    private static string? ParseExecutable(string commandLine)
+    {
+        string s = commandLine.Trim();
+        if (s.Length == 0) return null;
+        if (s[0] == '"')
+        {
+            int end = s.IndexOf('"', 1);
+            return end < 0 ? s[1..] : s[1..end];
+        }
+        int space = s.IndexOf(' ');
+        return space < 0 ? s : s[..space];
     }
 
     /// <summary>Writes the Run-key value for the current executable.</summary>

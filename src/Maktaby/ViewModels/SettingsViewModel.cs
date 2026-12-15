@@ -160,6 +160,8 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
     /// <summary>Staged launch-on-startup choice. Toggling stages the value only — the
     /// system shortcut is created/removed in <see cref="Save"/>, never by the checkbox itself.</summary>
     private bool _launchOnStartup;
+    /// <summary>The real Run-key state when this window last read it; Save only writes when the user changed the toggle.</summary>
+    private bool _startupAtLoad;
     public bool LaunchOnStartup
     {
         get => _launchOnStartup;
@@ -489,7 +491,8 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         // Launch-on-startup and the log level do not live in UserSettings: the first is the real
         // registry key (UserSettings is not the source of truth), the second is AppJSettings.json.
         // Neither is carried by a .dbe1 bundle, so re-reading live state keeps the window truthful.
-        LaunchOnStartup = StartupManager.IsEnabled;
+        _startupAtLoad = StartupManager.IsEnabled;
+        LaunchOnStartup = _startupAtLoad;
         SelectedLogLevelOption = (AppJSettings.Instance.LogEventLevel ?? Logging.DefaultLogEventLevel).ToString();
     }
 
@@ -723,9 +726,15 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         // repainted by the ApplicationThemeManager.Changed handler.
         App.ApplyTheme(s.SelectedTheme);
         // Apply the staged launch-on-startup choice only here: flipping the checkbox stages
-        // the value, and Save is the single point that touches system state for it.
-        if (_launchOnStartup) StartupManager.Enable();
-        else StartupManager.Disable();
+        // the value, and Save is the single point that touches system state for it. Only a
+        // real change is written, so saving unrelated settings never overrules the Run key
+        // (e.g. one the installer wrote) based on a stale view of it.
+        if (_launchOnStartup != _startupAtLoad)
+        {
+            if (_launchOnStartup) StartupManager.Enable();
+            else StartupManager.Disable();
+            _startupAtLoad = _launchOnStartup;
+        }
         AppJSettings.Instance.LaunchOnStartup = _launchOnStartup;
         // Log level likewise: persist the staged choice and flip the live switch immediately
         // (the settings-file watcher would converge it within ~300 ms anyway).

@@ -181,10 +181,11 @@ Filename: "{app}\{#MyAppExe}"; \
 
 ; Post-install: enable Windows startup. Same no-Description trick as above, for the same
 ; reason. The app owns the HKCU Run-key write via --enable-startup, running as the original
-; user (not the elevated installer), so the value lands in the correct hive.
+; user (not the elevated installer), so the value lands in the correct hive. waituntilterminated
+; keeps Setup from finishing before the write has landed (nowait left it racing the wizard).
 Filename: "{app}\{#MyAppExe}"; \
     Parameters: "--enable-startup"; \
-    Flags: nowait runasoriginaluser postinstall; \
+    Flags: waituntilterminated runasoriginaluser postinstall; \
     Check: ShouldConfigureStartup
 
 [UninstallRun]
