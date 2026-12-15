@@ -1406,6 +1406,16 @@ public partial class App : Application
             Visibility = Visibility.Visible,
         };
 
+        // WPF-UI's NotifyIcon does not parent its shell hook window to its visual parent: it
+        // uses Application.Current.MainWindow (TrayManager.GetParentSource). MainWindow is
+        // otherwise whichever window WPF showed first, so the tray hook lived inside a Box or
+        // the desktop surface: closing them (Disable / Reset / Restore) destroyed the hook and
+        // the tray icon vanished, and ApplicationThemeManager.Apply repainted that desktop
+        // window with the theme background (an opaque "white desktop" while no live wallpaper
+        // covered it). This hidden host lives for the whole session, so it is the real main
+        // window of a tray-only app.
+        MainWindow = _trayHost;
+
         ReplaceTrayIcon(services);
         // Hide once loaded: a hidden host appears nowhere (screen, Alt+Tab, Task View)
         // while the shell icon, context menu and TaskbarCreated hook — independent HWNDs —
