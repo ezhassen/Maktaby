@@ -95,7 +95,13 @@ public partial class WidgetChromeOverlay : Window
                 return;
             }
 
-            User32.SetWindowPos(self, owner, 0, 0, 0, 0,
+            IntPtr after = DesktopLayer.AboveOwnerInsertAfter(owner);
+            if (after == self)
+            {
+                return;
+            }
+
+            User32.SetWindowPos(self, after, 0, 0, 0, 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         catch { }

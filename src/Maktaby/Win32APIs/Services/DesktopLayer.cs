@@ -198,7 +198,7 @@ internal static class DesktopLayer
                     // An overlay pins DIRECTLY above its owner — never the band walk. The walk
                     // descends below the owner and buries the overlay behind the widget (flapping
                     // against EnsureAbove on every hover/sync geometry touch).
-                    PinAboveOwner(lParam, anchor);
+                    PinAboveOwner(hwnd, lParam, anchor);
                 }
                 else if (o.Kind != Kind.Overlay)
                 {
@@ -257,14 +257,53 @@ internal static class DesktopLayer
     /// struct edit — no extra <c>SetWindowPos</c>, so geometry and the message flow are untouched
     /// and this cannot recurse). An owned overlay must always sit immediately above its owner.
     /// </summary>
-    private static void PinAboveOwner(IntPtr lParam, IntPtr owner)
+    private static void PinAboveOwner(IntPtr self, IntPtr lParam, IntPtr owner)
     {
         var wp = System.Runtime.InteropServices.Marshal.PtrToStructure<WindowPos>(lParam);
-        if (wp.HwndInsertAfter != owner)
+        IntPtr after = AboveOwnerInsertAfter(owner);
+        if (after == self)
         {
-            wp.HwndInsertAfter = owner;
-            System.Runtime.InteropServices.Marshal.StructureToPtr(wp, lParam, false);
+            wp.Flags |= SWP_NOZORDER;
         }
+        else if (wp.HwndInsertAfter != after)
+        {
+            wp.HwndInsertAfter = after;
+        }
+        System.Runtime.InteropServices.Marshal.StructureToPtr(wp, lParam, false);
+    }
+
+    /// <summary>
+    /// The <c>hWndInsertAfter</c> that places a window directly ABOVE <paramref name="owner"/>.
+    /// SetWindowPos inserts the window BELOW the handle it is given, so passing the owner itself
+    /// buries the window behind it; the handle to pass is the nearest ordinary window above the
+    /// owner. Topmost popups are skipped (they float above by design), and HWND_TOP is used when
+    /// nothing ordinary sits above the owner.
+    /// </summary>
+    internal static IntPtr AboveOwnerInsertAfter(IntPtr owner)
+    {
+        IntPtr cur = owner;
+        for (int i = 0; i < 64; i++)
+        {
+            cur = Win32Apis.GetWindow(cur, GW_HWNDPREV);
+            if (cur == IntPtr.Zero)
+            {
+                return HWND_TOP;
+            }
+
+            try
+            {
+                if ((User32.GetWindowLong(cur, GWL_EXSTYLE) & (int)WS_EX_TOPMOST) == 0)
+                {
+                    return cur;
+                }
+            }
+            catch
+            {
+                return cur;
+            }
+        }
+
+        return HWND_TOP;
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
