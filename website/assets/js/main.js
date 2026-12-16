@@ -22,14 +22,15 @@
   var STORAGE_THEME = 'maktaby-theme';
 
   // Release assets are named by the release workflow, not by this file:
+  //   Maktaby-<version>-<arch>-setup-full.exe   self-contained (default)
   //   Maktaby-<version>-<arch>-setup.exe        framework-dependent
-  //   Maktaby-<version>-<arch>-setup-full.exe   self-contained
   // Keep this regex in step with TARGETS_JSON in .github/workflows/release.yml. The
   // version and the product name are deliberately NOT matched, so the pattern is the
   // only thing that has to agree with the workflow.
   var ASSET_RE = /-(x64|arm64)-setup(-full)?\.exe$/i;
   var ARCHES = ['x64', 'arm64'];
-  var FLAVORS = ['lean', 'full'];
+  // full first: it is the default the hero buttons point at and the row that leads the list.
+  var FLAVORS = ['full', 'lean'];
 
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var isRtl = document.documentElement.dir === 'rtl' ||
@@ -184,12 +185,12 @@
   }
 
   /* Picks the installer for a machine, or null when there is none.
-     Lean first: it is a fraction of the size, and the page says what it needs. The full
-     build stays one click away rather than being the default, because most people asking
-     what to click want the small file, not the 60 MB one.
+     Full first: the self-contained build is the default. It bundles the runtime and needs
+     nothing installed first, so it works on any Windows machine; the lean build stays one
+     click away below for visitors who prefer the smaller download and already have .NET.
 
      The three cases are deliberately different:
-       - detected arch, build published  -> that build
+       - detected arch, build published  -> that build (full when available, else lean)
        - detected arch, nothing published -> null. Handing over the other architecture's
          installer would fail half-way through the install, so "we have nothing for this
          machine" is the honest answer and the page says so in words.
@@ -202,7 +203,7 @@
     var forArch = list.filter(function (i) { return i.arch === arch; });
     if (!forArch.length) return null;
 
-    return forArch.filter(function (i) { return i.flavor === 'lean'; })[0] || forArch[0];
+    return forArch.filter(function (i) { return i.flavor === 'full'; })[0] || forArch[0];
   }
 
   // Fills the per-build table in the install section: every installer on the release,

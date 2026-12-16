@@ -48,8 +48,8 @@ param(
     [string]$Runtime = "win-x64",
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet("lean", "full")]
-    [string]$Flavor = "lean",
+    [ValidateSet("full", "lean")]
+    [string]$Flavor = "full",
 
     # Build the local installer without being asked.
     [Parameter(Mandatory = $false)]
@@ -112,7 +112,7 @@ function Show-Help
    -SkipInstaller                  tag + push only, never ask
 -Configuration  <Debug|Release>
     -Runtime        <win-x64|win-arm64>
-    -Flavor         <lean|full>
+    -Flavor         <full|lean>     full = self-contained (default), lean = needs .NET
     -DryRun                         print plan, execute nothing
 "@
 }

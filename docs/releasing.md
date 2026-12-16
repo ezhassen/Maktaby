@@ -89,14 +89,14 @@ Two details worth knowing:
 
 | Target | Asset | Publish |
 | --- | --- | --- |
+| `win-x64` · full **(default)** | `Maktaby-<version>-x64-setup-full.exe` | `--self-contained true` |
 | `win-x64` · lean | `Maktaby-<version>-x64-setup.exe` | `--self-contained false` |
-| `win-x64` · full | `Maktaby-<version>-x64-setup-full.exe` | `--self-contained true` |
+| `win-arm64` · full **(default)** | `Maktaby-<version>-arm64-setup-full.exe` | `--self-contained true` |
 | `win-arm64` · lean | `Maktaby-<version>-arm64-setup.exe` | `--self-contained false` |
-| `win-arm64` · full | `Maktaby-<version>-arm64-setup-full.exe` | `--self-contained true` |
 
 Each leg installs the toolchain (.NET 10 SDK; Inno Setup with a Chocolatey fallback), runs `build.ps1 -Action Publish -Runtime <rid> -Flavor <flavor>`, and uploads its installer as an artifact. `fail-fast: false`, so one broken target still reports the status of the other three.
 
-**`release`** — downloads all four artifacts, refuses to publish if any is missing, composes the notes (a download table with real sizes, a SHA-256 block for all four, requirements), merges the auto-generated changelog, and creates the release with `gh release create`.
+**`release`** — downloads all four artifacts, refuses to publish if any is missing, composes the notes (a download table with real sizes that lists and marks the self-contained `full` installers as the default, a SHA-256 block for all four, requirements), merges the auto-generated changelog, and creates the release with `gh release create`.
 
 ### Where the changelog starts
 
@@ -114,9 +114,9 @@ The four targets are declared **once**, in `TARGETS_JSON` at the top of the work
 
 ### Two flavours, and why both
 
-`lean` is the framework-dependent publish: a fraction of the download size, but the machine needs the matching .NET Desktop Runtime. `full` is self-contained — roughly four times the size and nothing to install first. The lean asset keeps its original name, so existing download links, the site's older cached markup and the parked winget manifests all keep resolving.
+`full` is the **default and recommended** installer: self-contained, it bundles the matching .NET Desktop Runtime, so it needs nothing installed first — at roughly four times the download size. `lean` is the framework-dependent publish: a fraction of the download size, but the machine needs the matching .NET Desktop Runtime. The default is applied everywhere a user meets the installers: `TARGETS_JSON` lists `full` first per architecture so the release notes table leads with it and marks it `default`, the website's download buttons and highlighted row pick `full` for the visitor's architecture, and `build.ps1` / `build_publish.ps1` default `-Flavor` to `full`. The lean asset keeps its original name, so existing download links, the site's older cached markup and the parked winget manifests all keep resolving.
 
-The **in-app updater** has to know which one a user is running, because silently upgrading a lean install to the full one would replace a working setup with an 80 MB one the user never chose. `Core/Services/InstallFlavorInfo` detects it from how the process was published (whether `System.Private.CoreLib` was loaded from beside the app, falling back to `includedFrameworks` in the `.runtimeconfig.json`), and `UpdateService.SelectInstaller` prefers the matching arch **and** flavour, falling back to the other flavour only when the release ships just one.
+The **in-app updater** has to know which one a user is running, because silently switching an existing install between flavours would replace a working setup with one the user never chose. `Core/Services/InstallFlavorInfo` detects it from how the process was published (whether `System.Private.CoreLib` was loaded from beside the app, falling back to `includedFrameworks` in the `.runtimeconfig.json`), and `UpdateService.SelectInstaller` prefers the matching arch **and** flavour, falling back to the other flavour only when the release ships just one.
 
 ### Three safeguards worth knowing about
 

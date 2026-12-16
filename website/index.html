@@ -50,7 +50,7 @@
   "applicationCategory": "UtilitiesApplication",
   "applicationSubCategory": "Desktop organizer",
   "operatingSystem": "Windows 10 version 2004 (build 19041) or later, or Windows 11",
-  "softwareRequirements": "Windows 10 version 2004 (build 19041) or later, or Windows 11; x64 or ARM64; .NET 10 Desktop Runtime for the lean builds only; Microsoft Edge WebView2 Evergreen Runtime for web widgets and HTML wallpapers; administrator rights to install",
+  "softwareRequirements": "Windows 10 version 2004 (build 19041) or later, or Windows 11; x64 or ARM64; .NET 10 Desktop Runtime bundled in the default full installers (the optional lean builds need it installed); Microsoft Edge WebView2 Evergreen Runtime for web widgets and HTML wallpapers; administrator rights to install",
   "processorRequirements": "x64, arm64",
   "inLanguage": ["en", "ar"],
   "permissions": "Runs locally only. No account, no telemetry. User widgets are arbitrary .NET code and prompt once per content hash before running.",
@@ -201,9 +201,10 @@
         </p>
 
         <p class="hero-note reveal" data-reveal-delay="4">
-          Two builds: a small one that needs the
-          <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>,
-          and a larger <em>full</em> one that bundles the runtime and needs nothing installed.
+          Two builds: the default <em>full</em> one bundles the .NET 10 Desktop Runtime and needs nothing installed;
+          the smaller <em>lean</em> one needs the
+          <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>
+          installed first.
           Web widgets additionally need the
           <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener">WebView2 Runtime</a>.
         </p>
@@ -495,9 +496,10 @@
         <p class="kicker">Install</p>
         <h2>Download, run, done</h2>
         <p class="section-sub">
-          Maktaby ships four installers — x64 and ARM64, each in a lean and a self-contained
-          flavour. Every one installs to <code>%ProgramFiles%\Maktaby</code>, asks for elevation once,
-          and then lives in the system tray.
+          Maktaby ships four installers — x64 and ARM64, each in a self-contained <em>full</em>
+          flavour (the default: nothing to install first) and a smaller <em>lean</em> flavour that
+          needs the .NET 10 Desktop Runtime. Every one installs to <code>%ProgramFiles%\Maktaby</code>,
+          asks for elevation once, and then lives in the system tray.
         </p>
 
         <!-- Filled in by main.js from the GitHub releases API: real hrefs and real
@@ -505,6 +507,14 @@
              rows without a resolved href stay disabled rather than dead. -->
         <div class="installer-list" id="install-assets">
           <p class="installer-note" id="install-detected">Loading the latest release…</p>
+
+          <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="full">
+            <a class="installer-link is-disabled" aria-disabled="true">
+              <span class="installer-name">x64 · full (default)</span>
+              <span class="installer-req">self-contained — nothing to install first</span>
+            </a>
+            <span class="installer-size" data-installer-size>—</span>
+          </div>
 
           <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="lean">
             <a class="installer-link is-disabled" aria-disabled="true">
@@ -514,9 +524,9 @@
             <span class="installer-size" data-installer-size>—</span>
           </div>
 
-          <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="full">
+          <div class="installer-row" data-installer-row data-installer-arch="arm64" data-installer-flavor="full">
             <a class="installer-link is-disabled" aria-disabled="true">
-              <span class="installer-name">x64 · full</span>
+              <span class="installer-name">ARM64 · full (default)</span>
               <span class="installer-req">self-contained — nothing to install first</span>
             </a>
             <span class="installer-size" data-installer-size>—</span>
@@ -526,14 +536,6 @@
             <a class="installer-link is-disabled" aria-disabled="true">
               <span class="installer-name">ARM64 · lean</span>
               <span class="installer-req">needs .NET 10 Desktop Runtime (ARM64)</span>
-            </a>
-            <span class="installer-size" data-installer-size>—</span>
-          </div>
-
-          <div class="installer-row" data-installer-row data-installer-arch="arm64" data-installer-flavor="full">
-            <a class="installer-link is-disabled" aria-disabled="true">
-              <span class="installer-name">ARM64 · full</span>
-              <span class="installer-req">self-contained — nothing to install first</span>
             </a>
             <span class="installer-size" data-installer-size>—</span>
           </div>
@@ -575,7 +577,7 @@
             <span class="req-label">Runtime</span>
             <span>
               <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>
-              — required by the <em>lean</em> builds only; the <em>full</em> builds carry it
+              — needed only by the smaller <em>lean</em> builds; the default <em>full</em> builds carry it
             </span>
           </li>
           <li>

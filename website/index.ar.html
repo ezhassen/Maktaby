@@ -51,7 +51,7 @@
   "applicationCategory": "UtilitiesApplication",
   "applicationSubCategory": "منظم سطح المكتب",
   "operatingSystem": "Windows 10 نسخة 2004 (بناء 19041) أو أحدث، أو Windows 11",
-  "softwareRequirements": "Windows 10 نسخة 2004 (بناء 19041) أو أحدث، أو Windows 11؛ بنية x64 أو ARM64؛ .NET 10 Desktop Runtime لنسخ lean فقط؛ Microsoft Edge WebView2 Evergreen Runtime لأدوات الويب والخلفيات المكتوبة بـ HTML؛ صلاحيات المدير للتثبيت",
+  "softwareRequirements": "Windows 10 نسخة 2004 (بناء 19041) أو أحدث، أو Windows 11؛ بنية x64 أو ARM64؛ .NET 10 Desktop Runtime مضمّنة في النسخ الكاملة الافتراضية (والنسخ الخفيفة الاختيارية تحتاج تثبيتها)؛ Microsoft Edge WebView2 Evergreen Runtime لأدوات الويب والخلفيات المكتوبة بـ HTML؛ صلاحيات المدير للتثبيت",
   "processorRequirements": "x64, arm64",
   "inLanguage": ["ar", "en"],
   "permissions": "يعمل محليًا فقط. بلا حساب وبلا تتبع. أدوات المستخدم هي شيفرة .NET عشوائية، ويطلب التطبيق موافقتك مرة واحدة لكل بصمة محتوى قبل تشغيلها.",
@@ -202,9 +202,10 @@
         </p>
 
         <p class="hero-note reveal" data-reveal-delay="4">
-          نسختان: نسخة صغيرة تحتاج
-          <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>،
-          ونسخة <em>كاملة</em> أكبر تحمل بيئة التشغيل معها ولا تحتاج أي تثبيت مسبق.
+          نسختان: <em>الكاملة</em> الافتراضية تحمل .NET 10 Desktop Runtime معها ولا تحتاج أي تثبيت مسبق؛
+          والنسخة <em>الخفيفة</em> الأصغر تحتاج
+          <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>
+          مثبّتة أولًا.
           أما أدوات الويب فتحتاج إضافة
           <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener">WebView2 Runtime</a>.
         </p>
@@ -495,8 +496,9 @@
         <p class="kicker">التثبيت</p>
         <h2>حمِّل، شغِّل، انتهى</h2>
         <p class="section-sub">
-          يصدر مكتبي أربعة مُثبِّتين — بنية x64 وبنية ARM64، ولكلٍّ منهما نسخة خفيفة ونسخة مستقلة. وكلها
-          تُثبَّت في <code>%ProgramFiles%\Maktaby</code>، وتطلب الصلاحيات مرة واحدة، ثم تقيم في شريط النظام.
+          يصدر مكتبي أربعة مُثبِّتين — بنية x64 وبنية ARM64، ولكلٍّ منهما نسخة <em>كاملة</em> مستقلة
+          (الافتراضية: لا تحتاج أي تثبيت مسبق) ونسخة <em>خفيفة</em> أصغر تحتاج .NET 10 Desktop Runtime.
+          وكلها تُثبَّت في <code>%ProgramFiles%\Maktaby</code>، وتطلب الصلاحيات مرة واحدة، ثم تقيم في شريط النظام.
         </p>
 
         <!-- يملؤها main.js من واجهة إصدارات GitHub: روابط حقيقية وأحجام حقيقية،
@@ -504,6 +506,14 @@
              روابطها تبقى معطّلة بدل أن تكون روابط ميتة. -->
         <div class="installer-list" id="install-assets">
           <p class="installer-note" id="install-detected">جارٍ تحميل أحدث إصدار…</p>
+
+          <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="full">
+            <a class="installer-link is-disabled" aria-disabled="true">
+              <span class="installer-name">x64 · كاملة (الافتراضية)</span>
+              <span class="installer-req">مستقلة — لا تحتاج أي تثبيت مسبق</span>
+            </a>
+            <span class="installer-size" data-installer-size>—</span>
+          </div>
 
           <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="lean">
             <a class="installer-link is-disabled" aria-disabled="true">
@@ -513,9 +523,9 @@
             <span class="installer-size" data-installer-size>—</span>
           </div>
 
-          <div class="installer-row" data-installer-row data-installer-arch="x64" data-installer-flavor="full">
+          <div class="installer-row" data-installer-row data-installer-arch="arm64" data-installer-flavor="full">
             <a class="installer-link is-disabled" aria-disabled="true">
-              <span class="installer-name">x64 · كاملة</span>
+              <span class="installer-name">ARM64 · كاملة (الافتراضية)</span>
               <span class="installer-req">مستقلة — لا تحتاج أي تثبيت مسبق</span>
             </a>
             <span class="installer-size" data-installer-size>—</span>
@@ -525,14 +535,6 @@
             <a class="installer-link is-disabled" aria-disabled="true">
               <span class="installer-name">ARM64 · خفيفة</span>
               <span class="installer-req">تحتاج .NET 10 Desktop Runtime (ARM64)</span>
-            </a>
-            <span class="installer-size" data-installer-size>—</span>
-          </div>
-
-          <div class="installer-row" data-installer-row data-installer-arch="arm64" data-installer-flavor="full">
-            <a class="installer-link is-disabled" aria-disabled="true">
-              <span class="installer-name">ARM64 · كاملة</span>
-              <span class="installer-req">مستقلة — لا تحتاج أي تثبيت مسبق</span>
             </a>
             <span class="installer-size" data-installer-size>—</span>
           </div>
@@ -574,7 +576,7 @@
             <span class="req-label">بيئة التشغيل</span>
             <span>
               <a href="https://dotnet.microsoft.com/download/dotnet/10.0" target="_blank" rel="noopener">.NET 10 Desktop Runtime</a>
-              — مطلوبة للنسخ <em>الخفيفة</em> فقط؛ أما النسخ <em>الكاملة</em> ف تحملها معها
+              — مطلوبة للنسخ <em>الخفيفة</em> الأصغر فقط؛ أما النسخ <em>الكاملة</em> الافتراضية فتحملها معها
             </span>
           </li>
           <li>

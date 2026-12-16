@@ -15,12 +15,15 @@
 # a plain tag ("1.0.33") is published as a full release. Nothing else decides the
 # channel, so the tag name is always a truthful description of what shipped.
 #
-# One tag publishes FOUR installers - {x64, arm64} x {lean, full}:
+# One tag publishes FOUR installers - {x64, arm64} x {full, lean}:
 #
+#   Maktaby-<version>-x64-setup-full.exe    self-contained, no prerequisites (DEFAULT)
 #   Maktaby-<version>-x64-setup.exe         framework-dependent, needs .NET 10 Desktop Runtime (x64)
-#   Maktaby-<version>-x64-setup-full.exe    self-contained, no prerequisites
+#   Maktaby-<version>-arm64-setup-full.exe  self-contained, no prerequisites (DEFAULT)
 #   Maktaby-<version>-arm64-setup.exe       framework-dependent, needs .NET 10 Desktop Runtime (ARM64)
-#   Maktaby-<version>-arm64-setup-full.exe  self-contained, no prerequisites
+#
+# The self-contained (-full) installers are the default: the release notes mark them as
+# such and list them first, and the website's download buttons point at them.
 #
 # The four are listed ONCE, in TARGETS_JSON, and consumed by both the build matrix and the
 # release-notes composer - so the table in the release notes cannot drift from what was
@@ -64,7 +67,10 @@ env:
   #   rid     - .NET runtime identifier passed to build.ps1 -Runtime
   #   arch    - the token in the asset name, and the one the in-app updater matches against
   #             the running process (Core/Services/UpdateService.cs)
-  #   flavor  - lean (framework-dependent) or full (self-contained); also the asset suffix
+  #   flavor  - full (self-contained, the default) or lean (framework-dependent); also the
+  #             asset suffix (full adds -full, lean has none)
+  #
+  # full is listed first per architecture so the default leads the release notes table.
   #
   # ONE LINE, deliberately. A wrapped-looking `>-` block scalar does NOT work here: YAML only
   # folds lines that are NOT more indented than the first content line, so indenting the
@@ -72,7 +78,7 @@ env:
   # reaches the runner as 4 lines and GITHUB_OUTPUT parses each as its own `name=value`,
   # failing with "Invalid format ' {...'". The delimiter form used in the validate step is the
   # belt to this braces: it tolerates newlines if anyone wraps it later.
-  TARGETS_JSON: '[{"rid":"win-x64","arch":"x64","flavor":"lean"},{"rid":"win-x64","arch":"x64","flavor":"full"},{"rid":"win-arm64","arch":"arm64","flavor":"lean"},{"rid":"win-arm64","arch":"arm64","flavor":"full"}]'
+  TARGETS_JSON: '[{"rid":"win-x64","arch":"x64","flavor":"full"},{"rid":"win-x64","arch":"x64","flavor":"lean"},{"rid":"win-arm64","arch":"arm64","flavor":"full"},{"rid":"win-arm64","arch":"arm64","flavor":"lean"}]'
 
 jobs:
   # Classification and the branch rule happen ONCE, before anything is built, so all four
@@ -407,7 +413,7 @@ jobs:
             mb=$(awk -v b="$(stat -c%s "artifacts/$name")" 'BEGIN{printf "%.1f", b/1048576}')
 
             if [ "$flavor" = "full" ]; then
-              need="nothing - the runtime is bundled"
+              need="nothing - the runtime is bundled (**default**)"
             elif [ "$arch" = "arm64" ]; then
               need=".NET 10 Desktop Runtime (ARM64)"
             else
@@ -447,7 +453,7 @@ jobs:
             echo "| Asset | Size | Architecture | Requires |"
             echo "| --- | --- | --- | --- |"
             echo "$rows"
-            echo "\`-full\` builds bundle the runtime, so they install and run on a machine with no .NET installed. The lean builds are a fraction of the size, but need the .NET Desktop Runtime first."
+            echo "The **\`-full\` (self-contained) installers are the default and recommended download** - they bundle the .NET runtime, so they install and run on a machine with no .NET installed. The lean builds are a fraction of the size, but need the .NET 10 Desktop Runtime installed first."
             echo
             echo "**SHA-256**"
             echo

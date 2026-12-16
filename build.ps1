@@ -43,13 +43,13 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$Framework = "net10.0-windows10.0.19041.0",
 
-    # lean = framework-dependent (needs the .NET Desktop Runtime, small download, the
-    # historical default). full = self-contained (bundles the runtime, ~3x the download,
-    # nothing to install first). This one switch is the whole difference between the two
-    # installer flavors, so it drives both the publish and the asset name.
+    # full = self-contained (bundles the runtime, ~3x the download, nothing to install
+    # first, the default). lean = framework-dependent (needs the .NET Desktop Runtime,
+    # small download). This one switch is the whole difference between the two installer
+    # flavors, so it drives both the publish and the asset name.
     [Parameter(Mandatory = $false)]
-    [ValidateSet("lean", "full")]
-    [string]$Flavor = "lean",
+    [ValidateSet("full", "lean")]
+    [string]$Flavor = "full",
 
     [Alias('help')]
     [Parameter(Mandatory = $false)]
@@ -105,14 +105,14 @@ ACTIONS
     PARAMETERS
     -Configuration <Debug|Release>          target configuration   (default: Release)
     -Runtime       <rid>                    win-x64 | win-arm64    (default: win-x64)
-    -Flavor        <lean|full>              lean = needs .NET Desktop Runtime (default)
-                                            full = self-contained, needs nothing
+    -Flavor        <full|lean>              full = self-contained, needs nothing (default)
+                                            lean = needs .NET Desktop Runtime, smaller
     -Framework     <tfm>                    target framework       (default: net10.0-windows10.0.19041.0)
     -Version       <x.y.z[-pre]>            version for -Action Tag
 
     OUTPUT
     Installer\Maktaby-<version>-<arch>-setup[-full].exe
-    e.g.  Maktaby-1.0.33-beta.1-x64-setup.exe / ...-arm64-setup-full.exe
+    e.g.  Maktaby-1.0.33-beta.1-x64-setup-full.exe / ...-arm64-setup.exe
 
     VERSIONING (MinVer - driven by git tags)
     git tag -a v1.2.0        -m ""1.2.0""      exact release 1.2.0

@@ -1,6 +1,6 @@
 ---
 status: guide
-updated: 2026-12-07
+updated: 2026-12-16
 read-when: "Building, running or verifying a change, choosing what to build, or touching installer/asset naming"
 ---
 
@@ -40,19 +40,19 @@ For docs-only changes, none of the above is needed except the docs checker:
 
 ## Release artifacts
 
-One tag publishes **four** installers — `{x64, arm64} × {lean, full}` — and the build script, the
+One tag publishes **four** installers — `{x64, arm64} × {full, lean}` — and the build script, the
 installer script, the release workflow, the in-app updater and the website all have to agree on
 their names. One spelling, one place:
 
 ```
+Maktaby-<version>-<arch>-setup-full.exe   full  (self-contained, default, ~250 MB publish tree)
 Maktaby-<version>-<arch>-setup.exe        lean  (framework-dependent, needs .NET)
-Maktaby-<version>-<arch>-setup-full.exe   full  (self-contained, ~250 MB publish tree)
 ```
 
 - **`<arch>` is `x64` or `arm64`** — the token the updater matches against the running process
   (`UpdateService.s_archTokens`), so it is *derived* from the RID in `build.ps1`
   (`win-x64` → `x64`), never typed per target.
-- **`build.ps1` owns the name.** `-Runtime win-x64|win-arm64` × `-Flavor lean|full` publishes into
+- **`build.ps1` owns the name.** `-Runtime win-x64|win-arm64` × `-Flavor full|lean` publishes into
   `src/Maktaby/bin/Publish/<runtime>-<flavor>` (they must not share a folder) and writes the whole
   target into a generated, git-ignored `BuildTarget.inc`. `installer.iss` reads only that file;
   nothing in it hard-codes a name. The include is ASCII and generated because `/D` command-line
