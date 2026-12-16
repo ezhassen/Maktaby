@@ -83,6 +83,11 @@ public sealed partial class DesktopSurface : Window
     private POINT _marqueeStart;
     private POINT _marqueeEnd;
     private Border? _marqueeBorder;
+
+    // Ghost preview of a widget dragged from the gallery: shown at the drop rectangle while the
+    // cursor is over the surface. Hit-test invisible, so the surface stays the drop target.
+    private Border? _dropGhost;
+    private WidgetGalleryItem? _dropGhostItem;
     private const int MarqueeMinDeltaPx = 10; // physical pixels before a drag counts as a marquee
     private const int WM_CAPTURECHANGED = 0x0215;
     private const int VK_ESCAPE = 0x1B;
@@ -733,8 +738,73 @@ public sealed partial class DesktopSurface : Window
     private void Surface_DragOver(object sender, DragEventArgs e)
     {
         _dragging = true;
-        e.Effects = DropHelper.GetEffect(e);
+        if (e.Data.GetData(DndFormats.WidgetGallery) is WidgetGalleryItem item)
+        {
+            e.Effects = DragDropEffects.Copy;
+            UpdateDropGhost(item, GetScreenPoint());
+        }
+        else
+        {
+            e.Effects = DropHelper.GetEffect(e);
+        }
         e.Handled = true;
+    }
+
+    /// <summary>Default size a gallery widget is placed at (manifest size, else the standard 300×220).</summary>
+    private static (double W, double H) GalleryWidgetSize(WidgetGalleryItem item) =>
+        item.Kind == WidgetGalleryKind.Native
+            ? (item.NativeInfo?.Manifest.Width ?? 300, item.NativeInfo?.Manifest.Height ?? 220)
+            : (item.SourceInfo?.Manifest.Width ?? 300, item.SourceInfo?.Manifest.Height ?? 220);
+
+    /// <summary>Moves the ghost to the rectangle a drop at <paramref name="p"/> would create, clamped
+    /// to the work area exactly as <see cref="PlaceGalleryWidgetAsync"/> does.</summary>
+    private void UpdateDropGhost(WidgetGalleryItem item, Point p)
+    {
+        if (_dropGhost is null)
+        {
+            _dropGhost = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0xE0, 0x70, 0xA0, 0xFF)),
+                Background = new SolidColorBrush(Color.FromArgb(0x40, 0x70, 0xA0, 0xFF)),
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(8),
+                Opacity = 0.75,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = new TextBlock
+                {
+                    Margin = new Thickness(8),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = Brushes.White,
+                },
+            };
+            Root.Children.Add(_dropGhost);
+        }
+
+        if (_dropGhostItem != item)
+        {
+            _dropGhostItem = item;
+            ((TextBlock)_dropGhost.Child).Text = item.DisplayName;
+        }
+
+        var (w, h) = GalleryWidgetSize(item);
+        var wa = SystemParameters.WorkArea;
+        double x = Math.Max(wa.Left, Math.Min(p.X, wa.Right - w));
+        double y = Math.Max(wa.Top, Math.Min(p.Y, wa.Bottom - h));
+        _dropGhost.Margin = new Thickness(x - Left, y - Top, 0, 0);
+        _dropGhost.Width = w;
+        _dropGhost.Height = h;
+        _dropGhost.Visibility = Visibility.Visible;
+    }
+
+    private void HideDropGhost()
+    {
+        _dropGhostItem = null;
+        if (_dropGhost is not null) _dropGhost.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Draws the rubber-band rectangle for the active right-drag (screen-DIP → client-DIP).</summary>
@@ -906,9 +976,44 @@ public sealed partial class DesktopSurface : Window
         }
     }
 
+    private async Task PlaceGalleryWidgetAsync(WidgetGalleryItem item, Point p)
+    {
+        double w, h;
+        if (item.Kind == WidgetGalleryKind.Native)
+        {
+            var native = item.NativeInfo;
+            if (native is null || native.LoadError is not null) return;
+            if (!await WidgetsListWindow.ConfirmNativeTrustAsync(native)) return;
+            w = native.Manifest.Width;
+            h = native.Manifest.Height;
+        }
+        else
+        {
+            if (item.SourceInfo is null) return;
+            w = item.SourceInfo.Manifest.Width ?? 300;
+            h = item.SourceInfo.Manifest.Height ?? 220;
+        }
+
+        var wa = SystemParameters.WorkArea;
+        double x = Math.Max(wa.Left, Math.Min(p.X, wa.Right - w));
+        double y = Math.Max(wa.Top, Math.Min(p.Y, wa.Bottom - h));
+
+        var main = App.Services.GetRequiredService<ViewModels.MainViewModel>();
+        if (item.Kind == WidgetGalleryKind.Native)
+        {
+            main.CreateNativeWidgetAt(item.NativeInfo!.Slug, x, y, w, h);
+        }
+        else
+        {
+            main.CreateWebWidgetAt(item.SourceInfo!.Slug, item.SourceInfo.Source, x, y, w, h);
+        }
+        _save();
+    }
+
     private void Surface_DragLeave(object sender, DragEventArgs e)
     {
         _dragging = false;
+        HideDropGhost();
     }
 
     /// <summary>
@@ -946,6 +1051,18 @@ public sealed partial class DesktopSurface : Window
     private async Task DropCore(DragEventArgs e)
     {
         _dragging = false;
+        HideDropGhost();
+
+        // A widget dragged from the gallery lands with its top-left at the cursor.
+        if (e.Data.GetDataPresent(DndFormats.WidgetGallery))
+        {
+            e.Handled = true;
+            if (e.Data.GetData(DndFormats.WidgetGallery) is WidgetGalleryItem item)
+            {
+                await PlaceGalleryWidgetAsync(item, GetScreenPoint());
+            }
+            return;
+        }
 
         try
         {

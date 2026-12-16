@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Wpf.Ui.Controls;
 using Maktaby.Shared.Interfaces;
@@ -407,6 +408,43 @@ public partial class WidgetsListWindow : AppWindows.AppFluentWindow, INotifyProp
         Close();
     }
 
+    private WidgetGalleryItem? _cardDragItem;
+    private Point _cardDragOrigin;
+
+    /// <summary>Arms a card drag onto the desktop surface. Select mode is a click-to-pick flow, so
+    /// cards only become draggable when the gallery is managing widgets.</summary>
+    private void Card_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _cardDragItem = null;
+        if (IsSelectMode || IsWorking) return;
+        if (sender is FrameworkElement fe && fe.Tag is WidgetGalleryItem vm && vm.CanPlace && !vm.IsGenerating)
+        {
+            _cardDragItem = vm;
+            _cardDragOrigin = e.GetPosition(null);
+        }
+    }
+
+    private void Card_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _cardDragItem = null;
+    }
+
+    private void Card_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_cardDragItem is null || e.LeftButton != MouseButtonState.Pressed || sender is not FrameworkElement fe) return;
+
+        var pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _cardDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance
+            && Math.Abs(pos.Y - _cardDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        var vm = _cardDragItem;
+        _cardDragItem = null;
+        DragDrop.DoDragDrop(fe, new DataObject(DndFormats.WidgetGallery, vm), DragDropEffects.Copy);
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         // Never strand an in-flight generation/compilation: its continuations touch this
@@ -423,14 +461,16 @@ public partial class WidgetsListWindow : AppWindows.AppFluentWindow, INotifyProp
     /// <summary>Trust-on-first-use consent: plugins are full-trust code, so placing a user
     /// widget asks once per content hash. Built-ins skip the prompt (shipped with the app).
     /// Declining aborts placement; editing the plugin re-arms the prompt.</summary>
-    private async Task<bool> ConfirmNativeTrustAsync(NativeWidgetInfo native)
+    internal static async Task<bool> ConfirmNativeTrustAsync(NativeWidgetInfo native)
     {
+        var nativeService = App.Services.GetRequiredService<INativeWidgetService>();
+        var dialogs = App.Services.GetRequiredService<IDialogService>();
         try
         {
-            if (_native.IsTrusted(native)) return true;
+            if (nativeService.IsTrusted(native)) return true;
         }
         catch { return false; }
-        var confirmed = await _dialogs.ShowConfirmAsync(
+        var confirmed = await dialogs.ShowConfirmAsync(
             $"Native widget '{native.Slug}' runs plugin code with your full privileges.\n\n" +
             $"Only proceed if you trust where it came from.\nFolder: {native.FolderPath}",
             new DialogOptions
@@ -440,7 +480,7 @@ public partial class WidgetsListWindow : AppWindows.AppFluentWindow, INotifyProp
                 CloseButtonText = Localization.Loc.Get("Dialog.Cancel"),
             });
         if (!confirmed) return false;
-        try { _native.Trust(native); }
+        try { nativeService.Trust(native); }
         catch { return false; }
         return true;
     }

@@ -1776,6 +1776,13 @@ public partial class App : Application
                 return;
             }
             var win = new Views.WidgetsListWindow(selectMode);
+            if (!selectMode)
+            {
+                // Manage mode stays modeless: a modal gallery disables the desktop surface, so a
+                // card could not be dropped onto it.
+                win.Show();
+                return;
+            }
             if (win.ShowDialog() == true)
             {
                 if (win.SelectedNativeInfo is not null)

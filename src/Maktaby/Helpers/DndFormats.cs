@@ -14,4 +14,7 @@ internal static class DndFormats
 
     /// <summary>The list of <see cref="ViewModels.BoxItemViewModel"/> being dragged (internal item move).</summary>
     public const string BoxItems = "Maktaby/BoxItems";
+
+    /// <summary>The <see cref="Views.WidgetGalleryItem"/> dragged from the widget gallery onto the desktop surface.</summary>
+    public const string WidgetGallery = "Maktaby/WidgetGallery";
 }

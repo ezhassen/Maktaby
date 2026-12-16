@@ -186,7 +186,11 @@
                                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8">
+                                CornerRadius="8"
+                                PreviewMouseLeftButtonDown="Card_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="Card_PreviewMouseLeftButtonUp"
+                                PreviewMouseMove="Card_PreviewMouseMove"
+                                Tag="{Binding}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="90" />
