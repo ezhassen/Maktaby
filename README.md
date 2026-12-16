@@ -23,7 +23,7 @@ Your shortcuts, folders and files are grouped into **resizable, snap-able boxes*
 
 On top of that it adds the two things a plain desktop organizer never has:
 
-- **Widgets** — drop an HTML/CSS/JS or a C#/WPF widget onto the desktop for clocks, calendars, weather, notes or anything else you build yourself. Write them in the built-in editor, or install native plugins.
+- **Widgets** — drop an HTML/CSS/JS or a C#/WPF widget onto the desktop for clocks, calendars, weather, notes or anything else you build yourself. Write them in the built-in editor, or let the **AI widget assistant (preview)** draft one for you — see [AI widget assistant](#ai-widget-assistant-preview).
 - **Live wallpapers** — set a video or animated GIF as the desktop background, rendered behind the Windows icons with per-monitor support.
 
 Everything runs from the system tray, persists your layout between sessions, and stays out of the way: one double-click on the empty desktop hides every box and gives you a completely clean screen.
@@ -58,6 +58,37 @@ Everything runs from the system tray, persists your layout between sessions, and
  🎨 **Theme-aware widgets** | Web and native widgets can opt into dark / light theme switching.
  🔒 **Trust model** | User widgets prompt once per content hash before running — full-trust .NET code, fail-closed on edit. Built-ins are implicitly trusted.
  🛠️ **Widget editor** | Create / edit web widgets with HTML, CSS and JS tabs, AvalonEdit syntax highlighting, a live preview pane, network and theme checkboxes, and auto-generated manifest + thumbnail on save.
+ 🤖 **AI widget assistant (Preview)** | Describe a web (HTML/CSS/JS) or native (C#/WPF) widget in the editor's **AI (Preview)** tab and review the live preview and code before saving. Bring your own OpenAI-compatible provider (OpenAI, OpenRouter, Ollama, LM Studio); the API key lives in Windows Credential Manager. See [AI widget assistant](#ai-widget-assistant-preview).
+
+### AI widget assistant (Preview)
+
+> **Preview feature.** It is labeled **AI (Preview)** in both editors and may change or be removed. The assistant only edits the draft open in the editor: it never writes to `UserWidgets`, never places a widget, never saves, and never runs native code on its own. Review the code and preview before pressing **Save**.
+
+The assistant lives in the widget editors and works with both **web** widgets (HTML / CSS / JS) and **native** widgets (C# / WPF).
+
+#### Connect a provider
+
+1. Open **Settings → AI Assistant (Preview)** (or the **Connection** section inside the editor's AI tab).
+2. Enter an **OpenAI-compatible endpoint** — for example `https://api.openai.com/v1`, OpenRouter, a gateway, or a local server such as Ollama or LM Studio — and a **model** name.
+3. Paste the **API key** and click **Save key**. The key is stored in the Windows Credential Manager, never in the settings file, logs or backups. Local servers that ignore keys still need a saved key: enter any placeholder value.
+4. In the editor, open the **Connection** expander and click **Save connection** to apply changes from there.
+
+#### Web widgets
+
+1. Open the gallery from the tray (**Widgets Gallery** or **New Widget**), then click **New Widget** to start one or **Edit** on one of your user widgets to open the web editor.
+2. Switch to the **AI (Preview)** tab and describe what you want, e.g. *"a compact analog clock with a dark face and a smooth second hand"*. The assistant writes HTML, CSS, JS and manifest fields into the editor tabs — the tabs stay editable, and a running reply can be cancelled with **Stop**.
+3. Watch the live preview, which refreshes after each edit. **Attach preview** refreshes the preview and attaches it to your next message: the preview's errors as editable text when it fails, otherwise a screenshot, shown as a removable thumbnail. Nothing reaches the model until you press **Send**; **Remove** drops the attachment.
+4. Keep refining; **New chat** clears the conversation. Chats are saved per widget, so reopening the editor resumes where you left off.
+5. Review the code tabs and live preview, then **Save** to write the widget or **Cancel** to discard the draft.
+
+#### Native widgets
+
+1. In the gallery, click **New native widget** (or **Edit** on one of your native widgets) to open the native editor. The draft lives in `WidgetDrafts/<guid>/` (`nwidget.json`, `.cs` and optional `.xaml`).
+2. Open the **AI (Preview)** tab and describe the widget, e.g. *"a CPU and RAM meter with two bars and labels"*. The assistant can create and edit C# source files and the manifest fields in the manifest panel.
+3. Click **Check** to compile the draft with Roslyn — diagnostics only, nothing is executed. The assistant can call the same compiler and fix its own errors.
+4. Click **Run preview** to see the widget running. This asks for consent and launches an isolated child process (`Maktaby.exe --widget-preview <draft>`), so a crash or hang in plugin code cannot take the app down.
+5. **Attach preview** works as in the web editor: a screenshot of the isolated preview window, or the compile diagnostics when it fails.
+6. **Save** promotes the draft to a user widget — the usual one-time trust prompt (per content hash) and thumbnail generation follow. **Cancel** discards the draft.
 
 ### Live Wallpaper
 

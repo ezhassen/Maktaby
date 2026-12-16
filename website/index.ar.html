@@ -283,6 +283,28 @@
           </div>
         </article>
 
+        <article class="card card--wide reveal" data-reveal-delay="3">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🤖</span>
+            <h3>مساعد الأدوات بالذكاء الاصطناعي <em>(معاينة)</em></h3>
+            <p>
+              صِف الأداة بلغة عادية وشاهدها تظهر في تبويب <strong>AI (Preview)</strong> داخل المحرر — لأدوات
+              <strong>الويب</strong> (HTML / CSS / JS) و<strong>الأصلية</strong> (C# / WPF) معًا. أنت تجلب مزوّدك
+              المتوافق مع OpenAI (OpenAI أو OpenRouter أو بوابة أو Ollama أو LM Studio)؛ ويُحفظ مفتاح API في إدارة
+              بيانات اعتماد ويندوز، لا في ملف الإعدادات.
+            </p>
+            <ul class="ticks">
+              <li><strong>الاتصال:</strong> <strong>الإعدادات ← AI Assistant (Preview)</strong> — العنوان والنموذج ومفتاح API. الخوادم المحلية التي تتجاهل المفاتيح تحتاج مفتاحًا مؤقتًا محفوظًا على أي حال.</li>
+              <li><strong>أدوات الويب:</strong> <strong>معرض الأدوات ← New Widget</strong> (أو <strong>Edit</strong>) ← تبويب <strong>AI (Preview)</strong>. صِف الأداة، وراجع المعاينة الحية وشيفرة التبويبات، واستخدم <strong>Attach preview</strong> لإرسال لقطة شاشة أو أخطاء المعاينة مع رسالتك التالية، ثم <strong>Save</strong>.</li>
+              <li><strong>الأدوات الأصلية:</strong> <strong>معرض الأدوات ← New native widget</strong> ← تبويب <strong>AI (Preview)</strong>. يكتب المساعد مسودة C# ويعدّلها. زر <strong>Check</strong> يصرّف عبر Roslyn (تشخيصات فقط، لا شيء يُنفَّذ)؛ و<strong>Run preview</strong> يشغّلها في عملية فرعية معزولة بموافقتك؛ و<strong>Save</strong> يعتمد المسودة ويطلب تأكيد الثقة المعتاد.</li>
+              <li><strong>مسودة فقط بحكم التصميم:</strong> لا شيء يُحفظ أو يُوضع أو يُنفَّذ حتى تراجع وتضغط Save — ويمكن إيقاف الرد الجاري في أي وقت.</li>
+            </ul>
+            <p class="card-foot">
+              <a class="link" href="https://github.com/ezhassen/Maktaby/blob/develop/README.md#-ai-widget-assistant-preview" target="_blank" rel="noopener">اقرأ الدليل الكامل ←</a>
+            </p>
+          </div>
+        </article>
+
         <article class="card reveal" data-reveal-delay="3">
           <div class="card-body">
             <span class="card-icon" aria-hidden="true">🎬</span>
@@ -613,6 +635,21 @@
             تثق بها. ويشرح
             <a href="https://github.com/ezhassen/Maktaby/blob/develop/docs/native-widgets.md" target="_blank" rel="noopener">دليل الإضافات</a>
             هذا النموذج كاملًا.
+          </p>
+        </details>
+
+        <details class="reveal" data-reveal-delay="3">
+          <summary>كيف يعمل مساعد الأدوات بالذكاء الاصطناعي؟</summary>
+          <p>
+            إنه ميزة <strong>معاينة</strong> مدمجة في محرِّري الأدوات تحت تبويب <strong>AI (Preview)</strong>. أولًا
+            صِل مزوّدًا متوافقًا مع OpenAI من <strong>الإعدادات ← AI Assistant (Preview)</strong> — العنوان والنموذج
+            ومفتاح API محفوظ في إدارة بيانات اعتماد ويندوز (الخوادم المحلية تقبل أي مفتاح مؤقت). لـ<strong>أداة
+            ويب</strong>، افتح <strong>معرض الأدوات ← New Widget</strong> (أو <strong>Edit</strong>)، وصِف ما تريد في
+            تبويب الذكاء الاصطناعي وراجع المعاينة الحية؛ <strong>Attach preview</strong> يرسل لقطة شاشة — أو أخطاء
+            المعاينة عند الفشل — مع رسالتك التالية. ولـ<strong>أداة أصلية</strong>، افتح <strong>معرض الأدوات ←
+            New native widget</strong>، واطلب في تبويب الذكاء الاصطناعي، واضغط <strong>Check</strong> لتصريف مسودة
+            C# (تشخيصات فقط، لا شيء يُنفَّذ) و<strong>Run preview</strong> لتشغيلها في عملية فرعية معزولة بموافقتك.
+            المساعد يعدّل المسودة فقط: لا يُحفظ شيء ولا تُوضع أداة ولا تعمل شيفرة إضافة حتى تضغط Save وتقبل طلب الثقة.
           </p>
         </details>
 

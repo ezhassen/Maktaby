@@ -282,6 +282,28 @@
           </div>
         </article>
 
+        <article class="card card--wide reveal" data-reveal-delay="3">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🤖</span>
+            <h3>AI widget assistant <em>(Preview)</em></h3>
+            <p>
+              Describe a widget in plain language and watch it appear in the editor's <strong>AI (Preview)</strong> tab —
+              for both <strong>web</strong> (HTML / CSS / JS) and <strong>native</strong> (C# / WPF) widgets. You bring
+              your own OpenAI-compatible provider (OpenAI, OpenRouter, a gateway, Ollama or LM Studio); the API key is
+              stored in Windows Credential Manager, never in the settings file.
+            </p>
+            <ul class="ticks">
+              <li><strong>Connect:</strong> <strong>Settings → AI Assistant (Preview)</strong> — endpoint, model and API key. Local servers that ignore keys still need a saved placeholder key.</li>
+              <li><strong>Web widgets:</strong> <strong>Widgets Gallery → New Widget</strong> (or <strong>Edit</strong>) → <strong>AI (Preview)</strong> tab. Describe the widget, review the live preview and code tabs, use <strong>Attach preview</strong> to send a screenshot or the preview errors with your next message, then <strong>Save</strong>.</li>
+              <li><strong>Native widgets:</strong> <strong>Widgets Gallery → New native widget</strong> → <strong>AI (Preview)</strong> tab. The assistant writes and edits the C# draft. <strong>Check</strong> compiles with Roslyn (diagnostics only, nothing runs); <strong>Run preview</strong> runs it in an isolated child process with your consent; <strong>Save</strong> promotes the draft and asks for the usual trust confirmation.</li>
+              <li><strong>Draft-only by design:</strong> nothing is saved, placed or executed until you review and press Save — and a running reply can be stopped at any time.</li>
+            </ul>
+            <p class="card-foot">
+              <a class="link" href="https://github.com/ezhassen/Maktaby/blob/develop/README.md#-ai-widget-assistant-preview" target="_blank" rel="noopener">Read the full guide →</a>
+            </p>
+          </div>
+        </article>
+
         <article class="card reveal" data-reveal-delay="3">
           <div class="card-body">
             <span class="card-icon" aria-hidden="true">🎬</span>
@@ -614,6 +636,22 @@
             widgets from folders you trust. The
             <a href="https://github.com/ezhassen/Maktaby/blob/develop/docs/native-widgets.md" target="_blank" rel="noopener">plugin guide</a>
             explains the model in full.
+          </p>
+        </details>
+
+        <details class="reveal" data-reveal-delay="3">
+          <summary>How does the AI widget assistant work?</summary>
+          <p>
+            It is a <strong>preview</strong> feature built into both widget editors under the <strong>AI (Preview)</strong>
+            tab. First connect an OpenAI-compatible provider in <strong>Settings → AI Assistant (Preview)</strong> —
+            endpoint, model and an API key kept in Windows Credential Manager (local servers accept any placeholder key).
+            For a <strong>web widget</strong>, open <strong>Widgets Gallery → New Widget</strong> (or <strong>Edit</strong>),
+            describe what you want in the AI tab and review the live preview; <strong>Attach preview</strong> sends a
+            screenshot — or the preview errors when it fails — with your next message. For a <strong>native widget</strong>,
+            open <strong>Widgets Gallery → New native widget</strong>, ask in the AI tab, press <strong>Check</strong> to
+            compile the C# draft (diagnostics only, nothing runs) and <strong>Run preview</strong> to run it in an isolated
+            child process with your consent. The assistant only edits a draft: nothing is saved or placed and no plugin
+            code runs until you press Save and accept the trust prompt.
           </p>
         </details>
 
