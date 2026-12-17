@@ -1,6 +1,6 @@
 ---
 status: reference
-updated: 2026-10-26
+updated: 2026-12-17
 read-when: "Picking up open work, checking whether a task is already done, or recording a new todo or ticket"
 ---
 
@@ -12,67 +12,52 @@ Design rationale lives in `.ai/architecture/`, not this file.
 ## OPEN
 
 ### Winget
-- [x] First submission: PR microsoft/winget-pkgs#449836 for 1.0.33. Validation **passed** (`Azure-Pipeline-Passed`, `Validation-Completed`, no error/policy labels) — tags `desktop/organizer/wallpaper/widget` were accepted by Manifest Policy Validation
-- [ ] Confirm the Microsoft CLA is signed for this account (cla.opensource.microsoft.com) — a `Needs-CLA` label blocks the merge and it is checked outside the validation pipeline
-- [ ] Wait for moderator review, then package approval in the winget-pkgs dashboard. Merging the PR is NOT enough; only after approval does it reach the CDN source
+- [x] PR microsoft/winget-pkgs#449836 updated in place to 1.0.40 (`f25e62705`): 1.0.33 manifest replaced, self-contained `-setup-full.exe` assets for x64 + arm64 (no .NET dependency — fixes the earlier manual-validation failure), description updated; CLA signed, local `winget validate` and `winget install --manifest` passed
+- [ ] Wait for the 1.0.40 validation run, then moderator review and package approval in the winget-pkgs dashboard. Merging the PR is NOT enough — only after approval + CDN propagation does `winget install EzzHassan.Maktaby` resolve
+- [ ] Read the labels before nudging: `Needs-Author-Feedback` means it is waiting on **us** (bot auto-closes after 10 days); `Validation-Completed` / `Azure-Pipeline-Passed` means it is queued. If queued: one polite comment, or @mention 1–2 recently-active community moderators (find them from recently *closed* PRs), or ask in the repo's Discord/Gitter. Never mention more than two moderators at once
 - [ ] After the package is live, add `winget install EzzHassan.Maktaby` to the README install section (deliberately not added yet — it would not resolve until then)
 
-### Winget — 1.0.37 manifest update (release has 4 installers)
-- [ ] **Edit the open PR in place, do not open a second one.** The package is not in the repo yet, so `wingetcreate update` cannot work and a second PR for the same package is closed as a duplicate. Rename `winget/manifests/e/EzzHassan/Maktaby/1.0.33/` → `1.0.37/`, set `PackageVersion: 1.0.37`, and retitle the PR to "New package: EzzHassan.Maktaby version 1.0.37"
-- [ ] **The manifest can list only TWO installers, not the four release assets.** winget's validator keys installer uniqueness on `{installerType, arch, language, scope}`, so two Inno entries both marked `x64` (lean + full) = `Manifest Error: Duplicate installer entry found` → the PR cannot merge. Decided: list the **`-full`** (self-contained) asset for **x64 + arm64** only. Lean would need a `PackageDependencies` entry for the .NET Desktop Runtime instead, and a separate package identity (`EzzHassan.Maktaby.Full`) would split search results — not worth it at launch
-- [ ] **List ARM64.** Without an `arm64` entry, ARM64 users silently get the emulated x64 build
-- [ ] **Hashes come from the published release, not the local build.** Validation downloads the installer and compares the SHA256: `gh release download v1.0.37 -R ezhassen/Maktaby -p 'Maktaby-1.0.37-*-setup-full.exe' -D $env:TEMP\winget` then `Get-FileHash <file> -Algorithm SHA256`
-- [ ] **Inno language fallback in silent mode.** winget installs Inno with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`, and Inno still shows the *language-selection* dialog in silent mode when the OS language matches no `[Languages]` entry — the install hangs on e.g. a German Windows. Verify English is the first/default entry in `installer.iss` `[Languages]`, else add `InstallerSwitches: Silent: ... /LANG=english` to the manifest
-- [ ] **Nudge the moderator review, but read the labels first.** New packages are reviewed oldest-first and get more scrutiny (identity, installer provenance, metadata accuracy), so ~9 days in the queue is normal — the community reports new-package PRs averaging well over a week. `Needs-Author-Feedback` means it is waiting on **us** and the bot auto-closes after 10 days; `Validation-Completed` / `Azure-Pipeline-Passed` means it is queued. If queued: one polite comment, or @mention 1–2 recently-active community moderators (find them from recently *closed* PRs), or ask in the repo's Discord/Gitter. Never mention more than two moderators at once
+### Winget automation (parked on `wingetworkflow`)
 
-### Why `winget/` has to live in this repo (do not delete it)
+`winget/manifests/e/EzzHassan/Maktaby/1.0.40/` is the **template source of truth** — do not
+delete it. The GitHub Action copies the newest committed manifest and stamps version,
+per-architecture hashes and release date onto it; `winget/new-manifest.ps1` is the step that
+transforms it. Without that folder on `main`, the Action fails at startup ("No manifests
+directory"). The template carries the two self-contained `-full` installers (x64 + arm64) and
+the extra fields that enter automated updates (`MinimumOSVersion`, `UpgradeBehavior`,
+`ReleaseDate`).
 
-The GitHub Action never regenerates a manifest from scratch — it copies the newest committed
-manifest and stamps three values (version, installer hash, release date). So
-`winget/manifests/e/EzzHassan/Maktaby/<version>/` is the **template source of truth**, and
-`winget/new-manifest.ps1` is the step that transforms it. Without that folder committed to
-`main`, the Action fails at startup ("No manifests directory"). The `+2` lines in the repo
-copy of the 1.0.33 installer manifest that are not in the submitted PR
-(`MinimumOSVersion`, `UpgradeBehavior`) are deliberate: they cannot be added to an
-already-merged manifest, so they enter at 1.0.34 by living here.
-
-### Steps to make the GitHub Action update the manifest
-
-The automation is **parked on the local `wingetworkflow` branch** (commit `28749cc`, 5
-files: `.github/workflows/winget.yml`, `winget/new-manifest.ps1` and the three 1.0.33
-manifests). `develop` and `main` do not contain it. That is deliberate: the Action is
-useless and noisy until the winget package is actually live, so it should not sit on main
-running on every release in the meantime.
-
-- [ ] **0. Merge `wingetworkflow` into `develop`, then promote `develop` -> `main`** — but
-  only after the winget package is public and installable. Order matters: this merge must
-  land on `main` *before* the next stable tag is cut, or that release gets no automated
-  manifest and needs a manual `wingetcreate` submission (and then commit that new version
-  folder into `winget/manifests/` so the template stays current). Do not delete the branch
-  until then
-- [ ] **1. Fork** `microsoft/winget-pkgs` -> `github.com/ezhassen/winget-pkgs` (the Action
-  pushes a branch here; it never writes to upstream)
-- [ ] **2. Secret** `WINGET_PKGS_TOKEN`: a **classic** PAT, scope `public_repo` only.
-  A fine-grained token does NOT work — winget-create documents it as unsupported
-  (microsoft/winget-create#595), because opening a PR against `microsoft/winget-pkgs`
-  needs access to a repo a token scoped to the fork cannot have
-- [ ] **3. Variable** `WINGET_PKGS_FORK` = `ezhassen/winget-pkgs` (optional; that is the default)
-- [ ] **4. Merge** `winget/` **and** `.github/workflows/winget.yml` to **main**, in the same
-  merge. The trigger is `release: published` and `actions/checkout` fetches the *tagged
-  commit*, so a workflow merged after a tag was cut will not see that release
-- [ ] **5. Verify** with the first automated run: Actions -> Winget should show the SHA
-  cross-check pass, the manifest diff (3 files, one new version folder), and a PR opened
-  against `microsoft/winget-pkgs` from the fork branch `winget/<version>`. The run
-  deliberately **skips pre-releases** and hard-fails on a release-notes hash mismatch
+- [x] Fork `microsoft/winget-pkgs` -> `github.com/ezhassen/winget-pkgs` (the Action pushes its
+  `winget/<version>` branch here; it never writes to upstream)
+- [x] Automation prepared on `wingetworkflow`, rebased onto current `develop` (`e2d9ba4` +
+  `6f302eb`): `.github/workflows/winget.yml`, `winget/new-manifest.ps1`, the 1.0.40 template.
+  Trigger is `workflow_run` on the **Release** workflow: it runs only when Release succeeds for
+  a stable `vX.Y.Z` tag (no `-beta` tags), checks out the released tag commit, and stamps both
+  x64 and arm64 hashes. Not on `develop`/`main` yet
+- [ ] **Merge `wingetworkflow` into `develop`, then promote `develop` -> `main`** — only after
+  the package is public and installable, and *before* the next stable tag. `workflow_run` only
+  fires for workflows on the default branch and the run checks out the tag's commit, so the
+  workflow and `winget/` must be on `main` before tagging. Do not delete the branch until then
+- [ ] **Secret** `WINGET_PKGS_TOKEN`: a **classic** PAT, scope `public_repo` only. A fine-grained
+  token does NOT work — winget-create documents it as unsupported (microsoft/winget-create#595),
+  because opening a PR against `microsoft/winget-pkgs` needs access to a repo a token scoped to
+  the fork cannot have
+- [ ] **Variable** `WINGET_PKGS_FORK` = `ezhassen/winget-pkgs` (optional; that is the default)
+- [ ] **Verify** with the first automated run: Actions -> Winget should cross-check both
+  x64/arm64 hashes against the release notes, generate one new version folder, and open an
+  upstream PR titled `Update: EzzHassan.Maktaby to <version>` from fork branch
+  `winget/<version>`. The run skips pre-releases entirely and hard-fails on a release-notes
+  hash mismatch
+- [ ] On failure/recovery, a version folder already on upstream master fails the run loudly
+  rather than overwriting (the workflow clones upstream master, not the fork's). Delete the
+  fork branch `winget/<version>` or ask `@wingetbot run` on the PR, and commit the new version
+  folder into `winget/manifests/` so the template stays current
 
 ### What the Action deliberately does NOT do
 
 - Package approval in the winget-pkgs dashboard, and CDN propagation after merge, are manual
   and outside the repo. Treat "PR opened" as the end of automation, not "package is
   installable"
-- It does not retry a submission: a version folder already present on the fork makes the next
-  run fail loudly rather than silently overwriting. Delete the folder on the fork, or ask
-  `@wingetbot run` on the PR, to recover
 
 ### Live verification
 - [ ] Verify post-hibernate fix live: install build, hibernate → resume, watch `%TEMP%\Maktaby\Maktaby<date>.log` for "Settled topology disagrees" (expect ~0 rebuilds when topology unchanged) + "Post-resume native memory elevated" (expect none when healthy), Task Manager private bytes stable across 2–3 cycles
