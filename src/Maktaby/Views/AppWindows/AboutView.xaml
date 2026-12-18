@@ -7,7 +7,7 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="{loc:LocKey About.Title}"
     Width="440"
-    Height="420"
+    Height="460"
     Icon="pack://application:,,,/Assets/app.ico"
     MouseLeftButtonDown="Root_MouseLeftButtonDown"
     PreviewKeyDown="Window_PreviewKeyDown"
@@ -107,6 +107,34 @@
                             TextAlignment="Center" />
                     </Hyperlink>
                 </TextBlock>
+
+                <StackPanel
+                    Margin="0,10,0,0"
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal">
+                    <TextBlock>
+                        <Hyperlink
+                            Click="PrivacyLink_Click"
+                            TextDecorations="{x:Null}"
+                            ToolTip="{loc:LocKey About.PrivacyTooltip}">
+                            <TextBlock FontSize="12" Text="{loc:LocKey About.Privacy}" />
+                        </Hyperlink>
+                    </TextBlock>
+                    <TextBlock
+                        Margin="8,0"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="·" />
+                    <TextBlock>
+                        <Hyperlink
+                            Click="LicenseLink_Click"
+                            TextDecorations="{x:Null}"
+                            ToolTip="{loc:LocKey About.LicenseTooltip}">
+                            <TextBlock FontSize="12" Text="{loc:LocKey About.License}" />
+                        </Hyperlink>
+                    </TextBlock>
+                </StackPanel>
 
             </StackPanel>
         </Grid>

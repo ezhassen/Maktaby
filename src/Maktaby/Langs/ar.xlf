@@ -168,6 +168,10 @@
     <unit id="About.Version"><segment><source>Version</source><target>الإصدار</target></segment></unit>
     <unit id="About.GitHub"><segment><source>GitHub</source><target>GitHub</target></segment></unit>
     <unit id="About.Close"><segment><source>Close</source><target>إغلاق</target></segment></unit>
+    <unit id="About.Privacy"><segment><source>Privacy Policy</source><target>سياسة الخصوصية</target></segment></unit>
+    <unit id="About.PrivacyTooltip"><segment><source>Open the privacy policy</source><target>فتح سياسة الخصوصية</target></segment></unit>
+    <unit id="About.License"><segment><source>Apache-2.0 License</source><target>رخصة Apache-2.0</target></segment></unit>
+    <unit id="About.LicenseTooltip"><segment><source>Open the license</source><target>فتح الرخصة</target></segment></unit>
 
     <unit id="WidgetsList.Title"><segment><source>Widgets Gallery</source><target>معرض الأدوات</target></segment></unit>
     <unit id="WidgetsList.Search"><segment><source>Search widgets…</source><target>ابحث في الأدوات…</target></segment></unit>

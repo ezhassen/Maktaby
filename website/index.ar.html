@@ -116,6 +116,7 @@
       <a href="#how">كيف يعمل</a>
       <a href="#install">التثبيت</a>
       <a href="#faq">أسئلة شائعة</a>
+      <a href="#privacy">الخصوصية</a>
     </nav>
 
     <div class="header-actions">
@@ -694,6 +695,74 @@
     </div>
   </section>
 
+  <!-- ============================ الخصوصية ============================ -->
+  <section class="section section--alt" id="privacy">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <p class="kicker">الخصوصية</p>
+        <h2>سطح مكتبك يبقى ملكك</h2>
+        <p class="section-sub">
+          مكتبي محلي أولًا: بلا حسابات، ولا تتبُّع، ولا تحليلات، ولا إعلانات. تخطيطك وإعداداتك وأدواتك تبقى على
+          جهازك — وكل ما قد يخرج منه اختياري ومشروح أدناه.
+        </p>
+      </header>
+
+      <div class="feature-grid">
+        <article class="card reveal">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🖥️</span>
+            <h3>يبقى على جهازك</h3>
+            <p>
+              الصناديق والإعدادات والأدوات ومحادثات الذكاء الاصطناعي والسجلات تبقى محليًا تحت
+              <code>%LocalAppData%\Maktaby</code> و<code>%TEMP%\Maktaby</code>. والنسخ الاحتياطية تُكتب فقط عند
+              تصديرها. لا يُرفع شيء إلى المطوّر.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="1">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🌦️</span>
+            <h3>أداة الطقس</h3>
+            <p>
+              تسأل أداة الطقس المدمجة <code>ipwho.is</code> عن موقع تقريبي انطلاقًا من عنوان IP عند عدم تحديد مدينة،
+              وتستخدم Open-Meteo للبحث عن المدن والتنبؤات. حدِّد مدينة يدويًا لتتخطّى تحديد الموقع عبر IP؛ الطلبات
+              تذهب إلى تلك الخدمات لا إلينا.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="2">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🤖</span>
+            <h3>المساعد الذكي اختياري</h3>
+            <p>
+              يستخدم تبويب <strong>AI (Preview)</strong> مزوّدًا متوافقًا مع OpenAI تحدّده أنت (أو خادمًا محليًا مثل
+              Ollama أو LM Studio). لا يرسل طلبك وشيفرة المسودة وملفّها وأي لقطة معاينة أو تشخيصات مرفقة إلا بعد
+              ضغطك <strong>Send</strong>. مفتاح API محفوظ في إدارة بيانات اعتماد ويندوز — لا في الإعدادات أو السجلات
+              أو النسخ الاحتياطية.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="3">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🔐</span>
+            <h3>تبقى أنت المتحكّم</h3>
+            <p>
+              شيفرة الأدوات الأصلية لا تعمل إلا بعد موافقتك؛ وأدوات الويب لا تصل إلى الشبكة إلا إذا سمحت بذلك
+              صلاحياتها أو محتواها؛ وفحوص التحديث تتصل بإصدارات GitHub وتُتحقَّق عبر SHA-256. امسح المحادثات بزر
+              <strong>New chat</strong>، وامسح مفتاح API من الإعدادات، أو احذف بياناتك المحلية في أي وقت.
+            </p>
+            <p class="card-foot">
+              <a class="link" href="https://github.com/ezhassen/Maktaby/blob/main/PRIVACY.md" target="_blank" rel="noopener">اقرأ سياسة الخصوصية الكاملة ←</a>
+            </p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================ نداء الختام ============================ -->
   <section class="section section--cta">
     <div class="wrap cta-inner reveal">
@@ -748,6 +817,7 @@
       </div>
       <div class="footer-col">
         <h4>قانوني</h4>
+        <a href="#privacy">سياسة الخصوصية</a>
         <a href="https://github.com/ezhassen/Maktaby/blob/main/LICENSE.txt" target="_blank" rel="noopener">رخصة Apache-2.0</a>
         <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">شروط الرخصة</a>
       </div>

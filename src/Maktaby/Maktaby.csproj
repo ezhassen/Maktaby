@@ -77,6 +77,8 @@
 		<Resource Include="Assets\app_image.png" />
 		<Resource Include="Assets\github_dark.png" />
 		<Resource Include="Assets\github_light.png" />
+		<Content Include="Assets\PRIVACY.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="..\..\LICENSE.txt" Link="Assets\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
  	<ItemGroup>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Input;
@@ -67,6 +68,34 @@ public partial class AboutView : AppWindows.AppFluentWindow
         // UseShellExecute=true is required on .NET Core+ so the default browser opens the URL.
         using (Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true })) { }
         e.Handled = true;
+    }
+
+    private void PrivacyLink_Click(object sender, RoutedEventArgs e)
+    {
+        OpenDocumentOrUrl("PRIVACY.txt", "https://github.com/ezhassen/Maktaby/blob/main/PRIVACY.md", "Failed to open the privacy policy.");
+        e.Handled = true;
+    }
+
+    private void LicenseLink_Click(object sender, RoutedEventArgs e)
+    {
+        OpenDocumentOrUrl("LICENSE.txt", "https://github.com/ezhassen/Maktaby/blob/main/LICENSE.txt", "Failed to open the license.");
+        e.Handled = true;
+    }
+
+    private static void OpenDocumentOrUrl(string fileName, string fallbackUrl, string logMessage)
+    {
+        try
+        {
+            string localPath = Path.Combine(AppContext.BaseDirectory, "Assets", fileName);
+            // UseShellExecute opens the .txt with the user's default text viewer; if the shipped
+            // file is somehow missing, fall back to the public document in the repository.
+            string target = File.Exists(localPath) ? localPath : fallbackUrl;
+            using (Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })) { }
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Error(ex, logMessage);
+        }
     }
 
     /// <summary>ESC closes the window from anywhere (works even with no focused element).</summary>

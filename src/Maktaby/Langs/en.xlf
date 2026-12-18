@@ -177,6 +177,10 @@
     <unit id="About.Version"><segment><source>Version</source><target>Version</target></segment></unit>
     <unit id="About.GitHub"><segment><source>GitHub</source><target>GitHub</target></segment></unit>
     <unit id="About.Close"><segment><source>Close</source><target>Close</target></segment></unit>
+    <unit id="About.Privacy"><segment><source>Privacy Policy</source><target>Privacy Policy</target></segment></unit>
+    <unit id="About.PrivacyTooltip"><segment><source>Open the privacy policy</source><target>Open the privacy policy</target></segment></unit>
+    <unit id="About.License"><segment><source>Apache-2.0 License</source><target>Apache-2.0 License</target></segment></unit>
+    <unit id="About.LicenseTooltip"><segment><source>Open the license</source><target>Open the license</target></segment></unit>
 
     <!-- ===== Widgets list window ===== -->
     <unit id="WidgetsList.Title"><segment><source>Widgets Gallery</source><target>Widgets Gallery</target></segment></unit>

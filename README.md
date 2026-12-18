@@ -253,6 +253,18 @@ pwsh -File website/build.ps1     # -> website/dist
 
 Repo setting needed once: **Settings → Pages → Source = "GitHub Actions"**.
 
+## 🔒 Privacy
+
+Maktaby is local-first and has **no accounts, telemetry, analytics or ads**. Boxes, widgets, settings and widget settings stay on your PC under `%LocalAppData%\Maktaby\` (logs live in `%TEMP%\Maktaby\`).
+
+- **Widgets and wallpapers** run locally. Native widget code only runs after your explicit trust approval; web widgets can reach the network only when their permissions/content allow it.
+- **Weather widget** contacts `ipwho.is` for an approximate location from your IP when no city is set, and Open-Meteo for geocoding and forecasts; set a city manually to avoid IP-based detection.
+- **AI widget assistant (preview)** is opt-in: it sends your prompts, widget draft files, and any preview screenshot or diagnostics you attach — only after you press **Send** — directly to the OpenAI-compatible provider you configure. The developer receives nothing. The API key is kept in Windows Credential Manager, never in settings, logs or backups.
+- **Updates** contact GitHub Releases to check/download updates, verified by SHA-256.
+- **You are in control:** clear chats with **New chat**, clear the API key in **Settings → AI Assistant (Preview)**, and remove all local data by deleting `%LocalAppData%\Maktaby\`.
+
+Full policy: **[PRIVACY.md](PRIVACY.md)**.
+
 ## 🤝 Contributing
 
 1. Fork the repo

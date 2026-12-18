@@ -115,6 +115,7 @@
       <a href="#how">How it works</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
+      <a href="#privacy">Privacy</a>
     </nav>
 
     <div class="header-actions">
@@ -686,6 +687,74 @@
     </div>
   </section>
 
+  <!-- ============================ PRIVACY ============================ -->
+  <section class="section section--alt" id="privacy">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <p class="kicker">Privacy</p>
+        <h2>Your desktop stays yours</h2>
+        <p class="section-sub">
+          Maktaby is local-first: no accounts, no telemetry, no analytics and no ads. Your layout, settings and
+          widgets stay on your PC — and anything that can leave it is opt-in and explained below.
+        </p>
+      </header>
+
+      <div class="feature-grid">
+        <article class="card reveal">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🖥️</span>
+            <h3>Stays on your device</h3>
+            <p>
+              Boxes, settings, widgets, AI conversations and logs live locally under <code>%LocalAppData%\Maktaby</code>
+              and <code>%TEMP%\Maktaby</code>. Backups are written only when you export one. Nothing is uploaded to the
+              developer.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="1">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🌦️</span>
+            <h3>Weather widget</h3>
+            <p>
+              The built-in weather widget asks <code>ipwho.is</code> for an approximate location from your IP when no
+              city is set, and Open-Meteo for city lookup and forecasts. Set a city manually to skip the IP lookup;
+              requests go to those services, not to us.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="2">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🤖</span>
+            <h3>AI assistant is opt-in</h3>
+            <p>
+              The <strong>AI (Preview)</strong> tab uses the OpenAI-compatible provider you configure (or a local
+              endpoint like Ollama or LM Studio). Only after you press <strong>Send</strong> does it send your prompt,
+              draft code/manifest and any attached preview screenshot or diagnostics to that provider. The API key lives
+              in Windows Credential Manager — never in settings, logs or backups.
+            </p>
+          </div>
+        </article>
+
+        <article class="card reveal" data-reveal-delay="3">
+          <div class="card-body">
+            <span class="card-icon" aria-hidden="true">🔐</span>
+            <h3>You stay in control</h3>
+            <p>
+              Native widget code runs only after your trust approval; web widgets reach the network only when their
+              permissions/content allow it; update checks contact GitHub Releases and are SHA-256 verified. Clear
+              chats with <strong>New chat</strong>, clear the API key in Settings, or delete your local data at any time.
+            </p>
+            <p class="card-foot">
+              <a class="link" href="https://github.com/ezhassen/Maktaby/blob/main/PRIVACY.md" target="_blank" rel="noopener">Read the full privacy policy →</a>
+            </p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================ CTA ============================ -->
   <section class="section section--cta">
     <div class="wrap cta-inner reveal">
@@ -740,6 +809,7 @@
       </div>
       <div class="footer-col">
         <h4>Legal</h4>
+        <a href="#privacy">Privacy policy</a>
         <a href="https://github.com/ezhassen/Maktaby/blob/main/LICENSE.txt" target="_blank" rel="noopener">Apache-2.0 license</a>
         <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">License terms</a>
       </div>
