@@ -558,11 +558,21 @@ jobs:
           # Subject lines arrive with whatever whitespace the message had, and a leading space
           # is enough to defeat every prefix test below - so trim first, then classify.
           # A "chore/ignore/bump"-shaped subject and a bare branch name (a squashed merge) say
-          # nothing on a download page, so both are dropped. Anything unrecognised is kept
-          # under Other rather than silently lost.
+          # nothing on a download page, so both are dropped. Merge commits are structural noise.
+          # An optional leading gitmoji (`:sparkles:`, `:bug:`, `:memo:`, ...) is stripped before
+          # classifying AND displaying. The conventional-commit type decides the section; only
+          # a subject without one falls through to verb matching. Anything unrecognised is kept
+          # under Other rather than silently lost. The rule is documented in AGENTS.md and
+          # docs/releasing.md ("How commits are grouped").
           # Character classes are written [ \t] and [ ] on purpose: `[: ]` is a POSIX character
           # CLASS, not "colon or space", and mawk (what ubuntu-latest ships) reads it as one.
           CLASSIFY='
+            function clean(x, low) {
+              low = tolower(x)
+              sub(/^[a-z]+(\([^)]*\))?!?:[ \t]+/, "", low)
+              if (low != "") x = substr(x, length(x) - length(low) + 1)
+              return x
+            }
             {
               s = $0
               sub(/^[ \t\r]+/, "", s)
@@ -570,13 +580,20 @@ jobs:
               if (s == "") next
               # A squashed merge whose subject is only a branch name tells a reader nothing.
               if (s ~ /^[a-z0-9]+(\/[a-z0-9._-]+)+[!?]?$/ && length(s) < 60) next
+              # Merge commits are structural noise on a download page.
+              if (s ~ /^Merge (branch|remote-tracking|pull request)/) next
+              # Gitmoji prefixes are optional decoration: strip them so ":memo: docs: ..." still
+              # lands under Internal and the displayed bullet is just the subject.
+              while (s ~ /^:[A-Za-z0-9_+-]+:[ \t]*/) sub(/^:[A-Za-z0-9_+-]+:[ \t]*/, "", s)
+              if (s == "") next
               low = tolower(s)
               # A conventional-commit prefix is the strongest signal there is, so it decides
               # on its own; only a subject without one falls through to verb matching.
-              if (low ~ /^feat(\([^)]*\))?:[ ]/) { print "highlights\t" s; next }
-              if (low ~ /^fix(\([^)]*\))?:[ ]/)   { print "fixes\t" s; next }
-              if (low ~ /^(refactor|chore|ci|build|style|docs|test)(\([^)]*\))?:[ ]/) { print "internal\t" s; next }
-              sub(/^[a-z]+(\([^)]*\))?:[ ]+/, "", low)
+              if (low ~ /^feat(\([^)]*\))?!?:[ \t]/) { print "highlights\t" clean(s); next }
+              if (low ~ /^perf(\([^)]*\))?!?:[ \t]/) { print "highlights\t" clean(s); next }
+              if (low ~ /^fix(\([^)]*\))?!?:[ \t]/)   { print "fixes\t" clean(s); next }
+              if (low ~ /^(refactor|chore|ci|build|style|docs|test)(\([^)]*\))?!?:[ \t]/) { print "internal\t" clean(s); next }
+              sub(/^[a-z]+(\([^)]*\))?:[ \t]+/, "", low)
               if (low ~ /^(add|added|implement|introduc|support|new|update|updated|upgrade)[ ]/) { print "highlights\t" s; next }
               if (low ~ /^(fix|fixed|repair|resolve|correct|prevent)[ ]/) { print "fixes\t" s; next }
               if (low ~ /^(refactor|clean|simplify|rename|remove|move|extract|dedup|persist|guard|ignore|bump|drop)[ ]/) { print "internal\t" s; next }

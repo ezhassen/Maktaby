@@ -113,6 +113,21 @@ a plain tag from `main`; a beta series holds its core still. One tag publishes *
 (`{x64, arm64} × {lean, full}`) — the names are owned by `build.ps1` / the generated
 `BuildTarget.inc` and must never be hard-coded anywhere.
 
+## Commit messages
+
+Releases build the public changelog from the first line of every commit subject, so every commit
+must start with one of these conventional types (an optional gitmoji prefix such as `:bug:`,
+`:sparkles:`, `:memo:` is fine and is stripped from the changelog):
+
+- `feat:` (or `feat(scope):`) and `perf:` → **Highlights**
+- `fix:` → **Fixed**
+- `docs:`, `refactor:`, `chore:`, `ci:`, `build:`, `style:`, `test:` → **Internal**
+
+Use an imperative subject after the type, one logical change per commit — e.g.
+`:bug: fix: keep widget chrome overlay above its widget` or `feat(ai): attach preview to the next
+message`. Unprefixed or vague subjects ("update", "changes") fall into **Other**; merge commits
+are skipped. Full mapping: `docs/releasing.md` → "How commits are grouped".
+
 ## Repo map
 
 | Path | Purpose |

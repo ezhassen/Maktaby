@@ -110,6 +110,27 @@ The commit list is a `compare` range, and the **baseline is chosen by channel**,
 
 A stable release is the promotion of a series, so its notes must read as the whole series at once — comparing against `v1.0.33-beta.N` (which *is* the newest tag) would hide everything the betas already contained. Tags come from the GitHub API (`gh api --paginate`, since a single page is capped at 100) and are ordered with `sort -V`, so `beta.10` correctly follows `beta.9`; the baseline is the tag immediately *below* the released tag in that order, never simply the highest one.
 
+#### How commits are grouped
+
+The changelog is built from the first line of every commit subject in the compare range. Merge
+commits and branch-only squash subjects are skipped. An optional leading gitmoji (`:sparkles:`,
+`:bug:`, `:memo:`, `:construction_worker:`, `:arrow_up:`, ...) is stripped before classifying and
+displaying, and the conventional-commit type decides the section:
+
+| Commit type | Section | Use for |
+| --- | --- | --- |
+| `feat:` / `feat(scope):` | **Highlights** | user-visible features |
+| `perf:` | **Highlights** | measurable performance improvements |
+| `fix:` | **Fixed** | bug fixes |
+| `docs:`, `refactor:`, `chore:`, `ci:`, `build:`, `style:`, `test:` | **Internal** | docs, tooling, maintenance |
+| anything else | **Other** | avoided — unprefixed or vague subjects |
+
+Write `:gitmoji: <type>(<scope>): <imperative subject>` (the gitmoji is optional; e.g.
+`:bug: fix: keep widget chrome overlay above its widget`), one logical change per commit. The
+type prefix is omitted from the rendered bullet (the section already carries it); a subject with
+no type still falls back to verb matching (`add`, `fix`, `clean`, ...) and otherwise lands in
+**Other**. The rule is also in `AGENTS.md`.
+
 The four targets are declared **once**, in `TARGETS_JSON` at the top of the workflow. The build matrix and the notes composer both read it, so the table in the release notes cannot drift from what was actually built.
 
 ### Two flavours, and why both
