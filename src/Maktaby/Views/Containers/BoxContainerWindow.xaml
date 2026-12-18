@@ -147,7 +147,7 @@
                         <Grid
                             x:Name="TitleArea"
                             Grid.Column="0"
-                            Grid.ColumnSpan="4"
+                            Grid.ColumnSpan="5"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
                             Background="Transparent"
