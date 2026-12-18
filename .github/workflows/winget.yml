@@ -1,0 +1,265 @@
+# Submits a winget manifest to microsoft/winget-pkgs after a successful Release
+# workflow for a STABLE release (no `-beta` pre-release tags).
+#
+# Why not run winget-create in CI: the submitted YAML would then be generated on
+# the fly, so nothing in this repository would show what is actually being sent.
+# Instead the manifest lives here, generated once by hand with wingetcreate and
+# committed, and this workflow only stamps the values that change per version
+# (version, per-architecture installer hashes, release date) onto the newest
+# committed copy. The manifest carries the TWO self-contained `-full` installers
+# (x64 + arm64), one per architecture: winget validates installer uniqueness on
+# {type, arch, language, scope}, so the lean builds are not listed here.
+# The submitted diff is therefore a diff of a manifest already reviewed here, and
+# the step that produces it is a script you can run locally:
+#
+#     pwsh -File winget/new-manifest.ps1 -Version 1.0.41 -X64Sha256 <sha-x64> -Arm64Sha256 <sha-arm64> -ReleaseDate 2026-12-16
+#
+# ONE-TIME SETUP
+#   1. Fork microsoft/winget-pkgs under your own account
+#      (github.com/ezhassen/winget-pkgs).
+#   2. Repository -> Settings -> Secrets and variables -> Actions -> New
+#      repository secret:
+#          WINGET_PKGS_TOKEN
+#      A **classic** personal access token with the single scope:
+#          public_repo
+#      A fine-grained token will NOT work - winget-create documents it as
+#      unsupported (microsoft/winget-create#595), because opening a PR against
+#      microsoft/winget-pkgs needs access to that repo, which a token scoped
+#      only to your own fork cannot have. public_repo covers the push to the
+#      fork and the PR against the public upstream, and nothing else.
+#   3. Optional repository variable:
+#          WINGET_PKGS_FORK = ezhassen/winget-pkgs   (this is also the default)
+#
+# TIMING: workflow_run only fires for the Release workflow once it has finished
+# on the default branch, and this workflow checks out the released tag's commit
+# - so .github/workflows/winget.yml and winget/manifests must be on main BEFORE
+# the stable tag is cut. Any release tagged before that needs a manual
+# submission (workflow_dispatch below).
+#
+# PRs are opened against microsoft/winget-pkgs, which validates them with its own
+# linter plus a real install. Expect that linter to be the authority on details
+# such as the tag vocabulary: it names whatever it rejects, and the fix is a
+# one-line edit in winget/manifests followed by a re-run.
+name: Winget
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing stable tag to submit, e.g. v1.0.40'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Two releases cut close together must not race to push the same manifest tree.
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    # Runs only after the Release workflow SUCCEEDED for a stable version tag.
+    # Beta/pre-release tags contain "-" and are skipped entirely, so no beta
+    # installer is ever submitted to winget. A Release workflow run started by
+    # workflow_dispatch has no tag in head_branch and is skipped too; use this
+    # workflow's own workflow_dispatch for a manual stable submission (the tag
+    # is still validated in the step below).
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v') &&
+       !contains(github.event.workflow_run.head_branch, '-'))
+    name: Submit manifest
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # For an automated run, check out the commit the stable tag points at
+          # (the Release workflow's head); for a manual run, the requested tag.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.event.workflow_run.head_sha }}
+
+      - name: Resolve version and assets
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::tag must look like v1.0.40 (got '$TAG')"; exit 1 ;;
+          esac
+          version="${TAG#v}"
+          case "$version" in
+            *-*) echo "::error::'$TAG' is a prerelease tag; winget only carries stable builds"; exit 1 ;;
+          esac
+
+          # The manifest lists the self-contained full installers for both
+          # architectures - the same two assets the website and release notes
+          # mark as the default.
+          x64_asset="Maktaby-${version}-x64-setup-full.exe"
+          arm64_asset="Maktaby-${version}-arm64-setup-full.exe"
+
+          published_at="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isPrerelease,publishedAt -q '[.isPrerelease, .publishedAt] | @tsv')"
+          if [ "${published_at%%$'\t'*}" = "true" ]; then
+            echo "::error::$TAG is a pre-release"; exit 1
+          fi
+          date="${published_at##*$'\t'}"
+          date="${date:0:10}"
+
+          mkdir -p "$RUNNER_TEMP/installer"
+          notes="$RUNNER_TEMP/release-notes.md"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body \
+            | tr -d '\r' > "$notes"
+
+          # Download one asset and cross-check its hash against the SHA-256 block
+          # release.yml published in the release notes. Match by asset name: the
+          # notes list four assets (full + lean), not one. A mismatch means the
+          # asset changed after the notes were written, which must never be
+          # mirrored into winget-pkgs. Prints the hash to stdout only.
+          verify_asset() {
+            local asset="$1" actual expected
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$asset" --dir "$RUNNER_TEMP/installer" >&2
+            actual="$(sha256sum "$RUNNER_TEMP/installer/$asset" | cut -d' ' -f1)"
+            expected="$(awk -v name="$asset" \
+              'tolower($2) == tolower(name) && tolower($1) ~ /^[0-9a-f]{64}$/ { print tolower($1); exit }' \
+              "$notes" || true)"
+            if [ -z "$expected" ]; then
+              echo "::warning::no SHA-256 found in the release notes for $asset; using the computed hash alone" >&2
+            elif [ "$expected" != "$actual" ]; then
+              echo "::error::SHA-256 mismatch for $asset" >&2
+              echo "::error::  release notes: $expected" >&2
+              echo "::error::  downloaded   : $actual" >&2
+              return 1
+            fi
+            printf '%s' "$actual"
+          }
+
+          sha_x64="$(verify_asset "$x64_asset")"
+          sha_arm64="$(verify_asset "$arm64_asset")"
+
+          {
+            echo "tag=$TAG"
+            echo "version=$version"
+            echo "asset_x64=$x64_asset"
+            echo "asset_arm64=$arm64_asset"
+            echo "sha_x64=$sha_x64"
+            echo "sha_arm64=$sha_arm64"
+            echo "date=$date"
+          } >> "$GITHUB_OUTPUT"
+          echo "Submitting $x64_asset (released $date) sha256=$sha_x64"
+          echo "Submitting $arm64_asset (released $date) sha256=$sha_arm64"
+
+      - name: Generate the manifest
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA_X64: ${{ steps.meta.outputs.sha_x64 }}
+          SHA_ARM64: ${{ steps.meta.outputs.sha_arm64 }}
+          DATE: ${{ steps.meta.outputs.date }}
+        run: ./winget/new-manifest.ps1 -Version $env:VERSION -X64Sha256 $env:SHA_X64 -Arm64Sha256 $env:SHA_ARM64 -ReleaseDate $env:DATE -OutDir "${{ runner.temp }}/winget-out"
+
+      - name: Push the manifest branch and open the upstream PR
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+          FORK: ${{ vars.WINGET_PKGS_FORK || 'ezhassen/winget-pkgs' }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET_X64: ${{ steps.meta.outputs.asset_x64 }}
+          ASSET_ARM64: ${{ steps.meta.outputs.asset_arm64 }}
+          SHA_X64: ${{ steps.meta.outputs.sha_x64 }}
+          SHA_ARM64: ${{ steps.meta.outputs.sha_arm64 }}
+          BRANCH: winget/${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::WINGET_PKGS_TOKEN is not configured"; exit 1; }
+
+          source_root="${{ runner.temp }}/winget-out/manifests/e/EzzHassan/Maktaby/$VERSION"
+          test -d "$source_root" || { echo "::error::new-manifest.ps1 produced nothing"; exit 1; }
+
+          fork_owner="${FORK%%/*}"
+
+          # winget-pkgs is enormous and this job only ever touches one package
+          # folder, so clone blobless + sparse rather than pulling the history.
+          # Clone UPSTREAM's latest master (not the fork's, which drifts stale),
+          # then push the new branch to the fork for the pull request.
+          mkdir -p "$RUNNER_TEMP/pkgs"
+          cd "$RUNNER_TEMP/pkgs"
+          git clone --filter=blob:none --no-checkout --depth 1 https://github.com/microsoft/winget-pkgs.git .
+          git sparse-checkout init --cone
+          git sparse-checkout set manifests/e/EzzHassan
+          git checkout
+
+          dest="manifests/e/EzzHassan/Maktaby/$VERSION"
+          if [ -d "$dest" ]; then
+            echo "::error::$dest already exists on $FORK - $VERSION was submitted before"
+            exit 1
+          fi
+          mkdir -p "$dest"
+          cp "$source_root"/*.yaml "$dest/"
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add "$dest"
+          git commit -m "Update: EzzHassan.Maktaby to $VERSION"
+
+          git push "https://x-access-token:$GH_TOKEN@github.com/$FORK.git" "$BRANCH"
+
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+          Automated update from [$GITHUB_REPOSITORY]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY), generated by stamping the previous manifest with the new release's version, per-architecture hashes and date.
+
+          | | |
+          | --- | --- |
+          | Version | \`$VERSION\` |
+          | x64 installer | \`$ASSET_X64\` |
+          | x64 SHA-256 | \`$SHA_X64\` |
+          | arm64 installer | \`$ASSET_ARM64\` |
+          | arm64 SHA-256 | \`$SHA_ARM64\` |
+          | Release date | ${{ steps.meta.outputs.date }} |
+          EOF
+
+          if gh pr view "$BRANCH" --repo microsoft/winget-pkgs >/dev/null 2>&1; then
+            echo "A PR for $BRANCH already exists; the new commit was pushed to it."
+          else
+            # Opening against upstream means the maintainers see the PR directly -
+            # nothing of ours needs write access to microsoft/winget-pkgs.
+            # winget-pkgs titles updates as "Update: <Publisher.Package> to <version>".
+            gh pr create --repo microsoft/winget-pkgs \
+              --head "$fork_owner:$BRANCH" \
+              --title "Update: EzzHassan.Maktaby to $VERSION" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHA_X64: ${{ steps.meta.outputs.sha_x64 }}
+          SHA_ARM64: ${{ steps.meta.outputs.sha_arm64 }}
+        run: |
+          {
+            echo "### Winget"
+            echo
+            if [ -n "$VERSION" ]; then
+              echo "| | |"
+              echo "| --- | --- |"
+              echo "| Version | \`${TAG#v}\` |"
+              echo "| x64 SHA-256 | \`$SHA_X64\` |"
+              echo "| arm64 SHA-256 | \`$SHA_ARM64\` |"
+              echo "| Manifest | \`winget/manifests/e/EzzHassan/Maktaby/$VERSION/\` |"
+            else
+              echo "Nothing was generated - see the step log."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
