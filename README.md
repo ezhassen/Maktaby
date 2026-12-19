@@ -298,50 +298,56 @@ Maktaby stands on the shoulders of some excellent open-source projects. Thank yo
 
 ### Runtime & UI
 
- Package | Version | Used for | Project
-| --- | --- | --- | --- |
- [WPF-UI](https://github.com/wpf-ui/WPF-UI) · [WPF-UI.Tray](https://github.com/wpf-ui/WPF-UI) | 4.3.0 | Fluent window chrome (Mica backdrop, rounded corners), theming, and the system tray icon | `Maktaby`, `Maktaby.Shared`, `Maktaby.WidgetsCreator`
- [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MVVM source generators (`[ObservableProperty]`, `[RelayCommand]`) | `Maktaby`, `Maktaby.Shared`
- [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) | 6.3.1.120 | HTML / CSS / JavaScript syntax highlighting in the widget editor | `Maktaby`
+ Package | Used for | Project
+| --- | --- | --- |
+ [WPF-UI](https://github.com/wpf-ui/WPF-UI) · [WPF-UI.Tray](https://github.com/wpf-ui/WPF-UI) | Fluent window chrome (Mica backdrop, rounded corners), theming, and the system tray icon | `Maktaby`, `Maktaby.Shared`, `Maktaby.WidgetsCreator`
+ [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MVVM source generators (`[ObservableProperty]`, `[RelayCommand]`) | `Maktaby`, `Maktaby.Shared`
+ [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) | HTML / CSS / JavaScript syntax highlighting in the widget editor | `Maktaby`
 
 ### Web content
 
- Package | Version | Used for | Project
-| --- | --- | --- | --- |
- [Microsoft.Web.WebView2](https://github.com/MicrosoftEdge/WebView2Feedback) | 1.0.4314.35 | Chromium host for web widgets and HTML live wallpapers. Requires the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) at runtime. | `Maktaby`, `Maktaby.Shared`, `Maktaby.LiveWallpaper`
+ Package | Used for | Project
+| --- | --- | --- |
+ [Microsoft.Web.WebView2](https://github.com/MicrosoftEdge/WebView2Feedback) | Chromium host for web widgets and HTML live wallpapers. Requires the [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) at runtime. | `Maktaby`, `Maktaby.Shared`, `Maktaby.LiveWallpaper`, `Maktaby.WidgetsCreator`
 
 ### Graphics & rendering (live wallpaper engine)
 
- Package | Version | Used for | Project
-| --- | --- | --- | --- |
- [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) — `Direct3D11`, `Direct2D1`, `DirectComposition` | 3.8.3 | Direct3D / Direct2D video and GIF rendering, swapchains, desktop composition layer | `Maktaby.LiveWallpaper`
- [System.Drawing.Common](https://github.com/dotnet/runtime) | 10.0.12 | Frame extraction and image handling for animated wallpapers | `Maktaby.LiveWallpaper`
- [Microsoft.Windows.Compatibility](https://github.com/dotnet/runtime) | 10.0.12 | Compatibility shims (Shell/COM interop) | `Maktaby.LiveWallpaper`
+ Package | Used for | Project
+| --- | --- | --- |
+ [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) — `Direct3D11`, `Direct2D1`, `DirectComposition` | Direct3D / Direct2D video and GIF rendering, swapchains, desktop composition layer | `Maktaby.LiveWallpaper`
+ [System.Drawing.Common](https://github.com/dotnet/runtime) | Frame extraction and image handling for animated wallpapers | `Maktaby.LiveWallpaper`
 
 ### Widget SDK
 
- Package | Version | Used for | Project
-| --- | --- | --- | --- |
- [Microsoft.CodeAnalysis.CSharp (Roslyn)](https://github.com/dotnet/roslyn) | 5.9.0 | Compiles C# native-widget sources at load time, with a hashed cache | `Maktaby`
+ Package | Used for | Project
+| --- | --- | --- |
+ [Microsoft.CodeAnalysis.CSharp (Roslyn)](https://github.com/dotnet/roslyn) | Compiles C# native-widget sources at load time, with a hashed cache | `Maktaby`, `Maktaby.Shared`
 
 ### Infrastructure
 
- Package | Version | Used for
+ Package | Used for | Project
 | --- | --- | --- |
- [Microsoft.Extensions.DependencyInjection](https://github.com/dotnet/runtime) | 10.0.12 | Service registration and the composition root
- [Microsoft.Extensions.Configuration(.Json)](https://github.com/dotnet/runtime) | 10.0.12 | Reading the app settings file
- [Serilog](https://github.com/serilog/serilog) | 4.4.0 | Structured logging
- [Serilog.Exceptions](https://github.com/serilog/serilog-exceptions) | 8.4.0 | Rich exception detail in the log
- [Serilog.Sinks.File](https://github.com/serilog/serilog) | 7.0.0 | Daily rolling log files (viewable in-app)
- [Serilog.Sinks.Console](https://github.com/serilog/serilog) | 6.1.1 | Debug-build console output
+ [Microsoft.Extensions.DependencyInjection](https://github.com/dotnet/runtime) | Service registration and the composition root | `Maktaby`
+ [Microsoft.Extensions.Configuration](https://github.com/dotnet/runtime) / [Configuration.Json](https://github.com/dotnet/runtime) | Reading the app settings file | `Maktaby`
+ [Serilog](https://github.com/serilog/serilog) | Structured logging | `Maktaby`, `Maktaby.Shared`, `Maktaby.Native`, `Maktaby.LiveWallpaper`, `Maktaby.WidgetsCreator`
+ [Serilog.Exceptions](https://github.com/serilog/serilog-exceptions) | Rich exception detail in the log | `Maktaby`
+ [Serilog.Sinks.File](https://github.com/serilog/serilog) | Daily rolling log files (viewable in-app) | `Maktaby`
+ [Serilog.Sinks.Console](https://github.com/serilog/serilog) | Debug-build console output | `Maktaby`
 
 ### Build & packaging
 
- Tool | Version | Used for
-| --- | --- | --- |
- [MinVer](https://github.com/adamralph/minver) | 8.0.0 | Derives the assembly version from git tags
- [Inno Setup](https://jrsoftware.org/isinfo.php) | 6 | Builds the setup executable from `installer.iss`
- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0.x | Build toolchain (`net10.0-windows10.0.19041.0`)
+ Tool | Used for
+| --- | --- |
+ [MinVer](https://github.com/adamralph/minver) | Derives the assembly version from git tags
+ [Inno Setup](https://jrsoftware.org/isinfo.php) | Builds the setup executable from `installer.iss`
+ [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | Build toolchain (`net10.0-windows10.0.19041.0`)
+
+### Hosting & distribution
+
+ Platform | Used for
+| --- | --- |
+ [GitHub](https://github.com/ezhassen/Maktaby) | Source hosting, issue tracking, Releases, GitHub Actions CI and release builds, and [GitHub Pages](https://ezhassen.github.io/Maktaby/) website hosting
+ [Winget](https://learn.microsoft.com/windows/package-manager/winget/) | Windows Package Manager distribution (`winget install EzzHassan.Maktaby`); manifests live in `winget/` and publish through [winget-pkgs](https://github.com/microsoft/winget-pkgs)
 
 > All package versions are pinned centrally in [`Directory.Packages.props`](Directory.Packages.props) — that is the single place to bump or add a dependency.
 >
