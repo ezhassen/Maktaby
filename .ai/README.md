@@ -54,7 +54,8 @@ matches the task.
 | [`plans/performance-investigations.md`](plans/performance-investigations.md) | reference | 2026-10-29 | Startup, icon, folder-portal, snapshot or build-size performance; whether an optimization was already measured |
 | [`plans/startup-performance.md`](plans/startup-performance.md) | in-progress | 2026-10-23 | Startup time, splash/loading dialog, startup profiling, UI-thread work |
 | [`plans/memory-improvements.md`](plans/memory-improvements.md) | reference | 2026-10-24 | Memory usage, icon/preload retention, hidden widget resources, folder-portal virtualization |
-| [`plans/work-tracker.md`](plans/work-tracker.md) | reference | 2026-10-26 | Picking up open work, checking whether a task is done, recording a new todo or ticket |
+| [`plans/work-tracker.md`](plans/work-tracker.md) | reference | 2026-12-19 | Picking up open work, checking whether a task is done, recording a new todo or ticket |
+| [`plans/known-issues.md`](plans/known-issues.md) | reference | 2026-12-19 | Checking unresolved known issues or picking up the desktop overlap bug |
 
 ## Code-adjacent docs (kept next to the code)
 

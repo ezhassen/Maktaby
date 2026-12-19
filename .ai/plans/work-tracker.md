@@ -1,6 +1,6 @@
 ---
 status: reference
-updated: 2026-12-17
+updated: 2026-12-19
 read-when: "Picking up open work, checking whether a task is already done, or recording a new todo or ticket"
 ---
 
@@ -69,6 +69,8 @@ the extra fields that enter automated updates (`MinimumOSVersion`, `UpgradeBehav
 - [ ] `dotnet-trace` before/after the supervisor merge to confirm the CPU win (see done item "PlaybackSupervisor structural")
 
 ### TICKET
+- [ ] **App windows open behind Boxes when the desktop surface or a Box is clicked during launch** — all launch sources; no working fix yet. Details and failed attempts: [`known-issues.md`](known-issues.md) item 1
+- [x] **NativeWidget bounds/location not saved to snapshot and model vs applied bounds mismatch** — `NativeWidgetWindow`'s body-drag callback now commits `_container.Bounds = r` before forcing the position, so the drag-end save persists the new bounds; verified live that dragging Analog Clock updated its snapshot bounds to the applied window rect.
 - [ ] **Weather hero icon: the crescent moon is MIRRORED under an Arabic session.** The icon is meant to keep its position (right side) but never be mirrored. Reproduced by the user after deleting the obj cache and rebuilding — so it is not a stale-prebuilt illusion. My own harness MISSED it because I tested the code-2 sun+cloud glyph, which is near-symmetric; only an asymmetric glyph (the crescent) exposes it. WPF does not mirror a `Path`, and `WeatherWidget`/`NativeWidgetControl` contain no mirroring transform, so the cause is still unidentified. Next step: render the night glyph (`BuildWeatherGeometry` code for clear-night, not code 2) under `FlowDirection=RightToLeft` and diff the pixels against LTR, then find which layer mirrors. Suspect the SDK host rather than the widget: `NativeWidgetControl.ApplyContentFlowDirection` only assigns the property, so check whether the *window/chrome overlay* mirrors its content.
 
 ## DONE (leak/CPU hunt)

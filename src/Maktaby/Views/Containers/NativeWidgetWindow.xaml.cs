@@ -631,7 +631,21 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
             var containers = App.Services.GetRequiredService<Core.Interfaces.IContainerService>();
             var drag = new WindowDragController(
                 this, monitor, dpi, snapping, positioning,
-                r => { try { Left = r.X; Top = r.Y; Width = r.Width; Height = r.Height; } catch { } },
+                r =>
+                {
+                    try
+                    {
+                        if (!_desktopManager.IsLayoutUpdateActive)
+                        {
+                            _container.Bounds = r;
+                        }
+                        Left = r.X;
+                        Top = r.Y;
+                        Width = r.Width;
+                        Height = r.Height;
+                    }
+                    catch { }
+                },
                 others =>
                 {
                     try
