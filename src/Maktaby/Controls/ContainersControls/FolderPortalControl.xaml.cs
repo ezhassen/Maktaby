@@ -804,6 +804,7 @@ public partial class FolderPortalControl : WidgetControlBase
                 e.Handled = true;
                 return;
             }
+            ItemOpenAnimation.Play(border);
             if (vm.IsDirectory)
             {
                 Box?.TryNavigateInto(vm);
@@ -1255,16 +1256,20 @@ public partial class FolderPortalControl : WidgetControlBase
             {
                 ShowProperties(vm);
             }
-            else if (vm.IsDirectory)
-            {
-                Box?.TryNavigateInto(vm);
-                RequestSave?.Invoke();
-                UpdateView();
-                if (Window.GetWindow(this) is BoxContainerWindow bcwDbl) bcwDbl.ManageFolderWatcher();
-            }
             else
             {
-                OpenItem(vm);
+                ItemOpenAnimation.Play(row);
+                if (vm.IsDirectory)
+                {
+                    Box?.TryNavigateInto(vm);
+                    RequestSave?.Invoke();
+                    UpdateView();
+                    if (Window.GetWindow(this) is BoxContainerWindow bcwDbl) bcwDbl.ManageFolderWatcher();
+                }
+                else
+                {
+                    OpenItem(vm);
+                }
             }
             e.Handled = true;
             return;
@@ -1417,23 +1422,27 @@ public partial class FolderPortalControl : WidgetControlBase
         else if (key == Key.Enter)
         {
             if (alt) ShowProperties(vm);
-            else if (vm.IsDirectory)
-            {
-                Box?.TryNavigateInto(vm);
-                RequestSave?.Invoke();
-                UpdateView();
-                if (Window.GetWindow(this) is BoxContainerWindow bcw2) bcw2.ManageFolderWatcher();
-            }
             else
             {
-                var selected = Box?.FolderItems.Where(i => i.IsSelected).ToList() ?? new List<FolderItemViewModel>();
-                if (selected.Count > 0)
+                ItemOpenAnimation.Play(sender as FrameworkElement);
+                if (vm.IsDirectory)
                 {
-                    foreach (var it in selected) OpenItem(it);
+                    Box?.TryNavigateInto(vm);
+                    RequestSave?.Invoke();
+                    UpdateView();
+                    if (Window.GetWindow(this) is BoxContainerWindow bcw2) bcw2.ManageFolderWatcher();
                 }
                 else
                 {
-                    OpenItem(vm);
+                    var selected = Box?.FolderItems.Where(i => i.IsSelected).ToList() ?? new List<FolderItemViewModel>();
+                    if (selected.Count > 0)
+                    {
+                        foreach (var it in selected) OpenItem(it);
+                    }
+                    else
+                    {
+                        OpenItem(vm);
+                    }
                 }
             }
             e.Handled = true;
@@ -1545,7 +1554,7 @@ public partial class FolderPortalControl : WidgetControlBase
 
     private void DetailsItem_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is ListViewItem { DataContext: FolderItemViewModel vm })
+        if (sender is ListViewItem { DataContext: FolderItemViewModel vm } item)
         {
             bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
             if (alt)
@@ -1553,6 +1562,7 @@ public partial class FolderPortalControl : WidgetControlBase
                 ShowProperties(vm);
                 return;
             }
+            ItemOpenAnimation.Play(item);
             if (vm.IsDirectory)
             {
                 Box?.TryNavigateInto(vm);
@@ -1566,7 +1576,7 @@ public partial class FolderPortalControl : WidgetControlBase
 
     private void DetailsRow_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is DataGridRow { DataContext: FolderItemViewModel vm })
+        if (sender is DataGridRow { DataContext: FolderItemViewModel vm } row)
         {
             bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
             if (alt)
@@ -1575,6 +1585,7 @@ public partial class FolderPortalControl : WidgetControlBase
                 e.Handled = true;
                 return;
             }
+            ItemOpenAnimation.Play(row);
             if (vm.IsDirectory)
             {
                 Box?.TryNavigateInto(vm);

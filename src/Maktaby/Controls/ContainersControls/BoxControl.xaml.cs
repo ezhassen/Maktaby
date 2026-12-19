@@ -467,6 +467,7 @@ public partial class BoxControl : WidgetControlBase
             }
             else
             {
+                ItemOpenAnimation.Play(border);
                 OpenItem(vm);
             }
         }
@@ -738,6 +739,10 @@ public partial class BoxControl : WidgetControlBase
             }
             else
             {
+                if (sender is Border border)
+                {
+                    ItemOpenAnimation.Play(border);
+                }
                 OpenItem(item);
             }
         }
@@ -797,6 +802,7 @@ public partial class BoxControl : WidgetControlBase
             }
             else
             {
+                ItemOpenAnimation.Play(border);
                 if (Box is { } box)
                 {
                     var selected = box.Items.Where(i => i.IsSelected).ToList();
