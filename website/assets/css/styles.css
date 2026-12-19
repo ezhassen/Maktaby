@@ -609,6 +609,28 @@ kbd {
   align-items: start;
 }
 .install-copy h2 { margin-bottom: 14px; }
+.winget-box {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.winget-heading { font-weight: 600; color: var(--text-1); font-size: .92rem; }
+.winget-command {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: .9rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.winget-note { color: var(--text-3); font-size: .82rem; }
 .install-steps {
   counter-reset: istep;
   display: grid;

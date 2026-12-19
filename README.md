@@ -180,6 +180,14 @@ The assistant lives in the widget editors and works with both **web** widgets (H
  **WebView2 Runtime** | **Microsoft Edge WebView2 Evergreen Runtime** is required for web widgets and HTML-based live wallpapers. It ships preinstalled on Windows 11 and on most Windows 10 machines via Edge — if you have removed Edge, install it separately: <br>[Download WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
  **Administrator rights** | The setup installs to `%ProgramFiles%\Maktaby` and requests elevation.
 
+### Install with winget
+
+```powershell
+winget install EzzHassan.Maktaby
+```
+
+Winget installs the full self-contained installer for your architecture.
+
 ### Install
 
 Each release publishes **four** installers — one per architecture and build type. The **full** (self-contained) installer is the default: it bundles .NET, so it works on a clean Windows machine. The **lean** installer is much smaller but needs the .NET 10 Desktop Runtime installed first.
