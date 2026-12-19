@@ -1,13 +1,13 @@
 ---
 status: implemented
 qa: pending
-updated: 2026-10-02
+updated: 2026-12-19
 read-when: "Changing the in-app update checker, update channels, installer download/verification or the update prompt"
 ---
 
 # Plan: in-app update checker
 
-Status: **implemented 2026-10-01.** Plan is live; the checklist below is the shipping state.
+Status: **implemented 2026-10-01.** Plan is live; the remaining open items are below.
 
 ## Decisions (from the user)
 
@@ -108,14 +108,11 @@ All four resolved — see Decisions above.
 
 ## Shipping state
 
-- [x] `SemVersion` — semver precedence, 28 cases pass (incl. `beta.9 -> beta.10`, no downgrade)
-- [x] `UpdateService` — live API, 11/11 pass against the real repo
-- [x] SHA-256 gate — verified byte-for-byte on a real downloaded asset
-- [x] 6-hour timer + startup check, gated behind the loading dialog
-- [x] Channel `Auto`/`Stable`/`Beta`, `Auto` follows the installed build
-- [x] Non-blocking prompt with Update later / Update now / Skip this version
-- [x] Pending-update marker -> "updated from X to Y" on next launch
-- [x] Tray "Check for updates…" + Settings > Updates section with "Check now"
+Shipped: `SemVersion` precedence, `UpdateService` API flow, SHA-256 gate, 6-hour/startup checks
+gated behind the loading dialog, `Auto`/`Stable`/`Beta` channels, non-blocking prompt
+(Update later / Update now / Skip this version), pending-update marker, and tray/Settings update
+entry points.
+
 - [ ] **Authenticode verification — deliberately NOT implemented.** See below.
 - [ ] Manual pass in the running app (window, buttons, install flow) — user's call
 

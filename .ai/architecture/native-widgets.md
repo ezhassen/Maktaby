@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-07
+updated: 2026-12-19
 read-when: "Working on native widgets, the WidgetSdk surface, widget compilation/caching, the widget prebuild, or widget-host window behavior"
 ---
 
@@ -113,6 +113,11 @@ collapses the header strip and zeroes its hit-test band (`WidgetChromeOverlay` `
 leaving the 28px fallback active for a collapsed header would park an invisible drag strip over the
 widget's top row. Web widgets are unaffected: their title bar is still always on.
 
+Render-tier fallback: `WidgetWindow.OnRenderTierChanged(bool)` is called on tier 0 and recovery.
+Both widget window types route through `Helpers/SoftwareRenderingFallback`, which drops/restores WPF
+`CacheMode` values in the content visual and freezes the chrome overlay while software-rendering;
+`ForgetCaches()` runs on plugin swap/teardown.
+
 ## Development data hook
 
 `WidgetSdk/WidgetDev` — `WidgetDev.SimulateData` is a **debug-only** hook so a native widget that
@@ -149,101 +154,8 @@ edit); built-ins are implicitly trusted. Only install widgets from folders you t
 - Save calls `CreateUserWidget`/`UpdateUserWidget`, then offers to trust the new content hash and
   generate its thumbnail. Trust stays an explicit consent, never automatic.
 
-## Known issues
-
-### NativeWidgets post-resume native-memory climb (mitigation shipped, root cause NOT confirmed)
-
-Hard to reproduce: it needs the display driver to actually degrade to WPF render tier 0 on resume,
-which does not happen on demand. Working hypothesis — the same stranded-native-memory class as the
-wallpaper-engine leak (see [`live-wallpaper.md`](live-wallpaper.md)), reached through WPF/GDI
-rather than a frame server: a tier flip under a live `BitmapCache` (and under every `Effect`, which
-caches an intermediate surface) can strand those surfaces permanently, and `Suspend()` never
-touched them (it only stops plugin timers/animations — the visual tree stays live and keeps being
-GDI-rasterized).
-
-Both widget window types route through `Helpers/SoftwareRenderingFallback` (one instance per
-window, owned by the window), driven by `WidgetWindow.OnRenderTierChanged(bool)` — override that in
-any new widget window; it is a no-op by default, and `App.OnRenderTierChanged` calls it on tier 0 and
-again on recovery. `Apply(contentVisual, overlay, software, reevaluateChrome)` does two things and
-restores both on recovery:
-
-- it clears every non-null `CacheMode` in the content visual (remembered, so recovery restores
-  exactly what was dropped; restore skips elements with no `PresentationSource` so a torn-down
-  plugin is never resurrected and its collectible ALC never pinned — hence `ForgetCaches()` on
-  plugin swap / WebView2 teardown);
-- it freezes the `WidgetChromeOverlay` (`IsFrozen` gates `UpdateChrome` in both windows;
-  `SyncSuppressed` gates `OwnerPosChanged`/`OverlayPosChanged`, since every Show/Hide and every
-  `SyncFromOwner` re-acquires that window's render surface and a resume DPI-remaps it).
-
-Root each window on its OWN content visual (`PluginVisual` / `WidgetVisual`) — never
-`Window.Content`, which is host chrome that is never dropped. `WebWidgetWindow`'s freeze is the
-whole story there: `WebWidgetControl.Suspend()` already calls `TrySuspendAsync` (the WebView2
-browser process really stops) and the WPF side has no `CacheMode`; the cache drop is still routed
-through the shared helper so a future control with one is covered for free. A surviving `Effect`
-count in the census is expected — only `CacheMode` is dropped.
-
-**2026-09-28 evidence, and why there is now a SECOND, resume-driven mitigation:** after a long
-hibernation, re-showing a hidden NativeClock blew private bytes 849 MB → 3769 MB and GDI 229 →
-2362 with a flat managed heap, sustained ~4.5% CPU — and the log showed `OutOfMemoryException` ×23
-inside `DUCE.Channel.SyncFlush` ← `HwndTarget.UpdateWindowPos` (the MIL composition channel itself
-starving, not managed code) with **zero tier lines anywhere**: the driver reported tier 2 while
-stranding render-target memory per frame, so the tier-0 pass above never engaged. The trigger fits
-the channel theory exactly: the clock is the only continuously-invalidating visual (10 Hz timer) —
-hidden, nothing invalidates and nothing leaks; re-shown, every tick allocates through the degraded
-channel.
-
-So `App.xaml.cs` also quiesces on the power-resume broadcast (`SystemEvents.PowerModeChanged` →
-`Resume`, the same `PBT_APMRESUMEAUTOMATIC` the engine converges on), independent of tier:
-`OnPowerResumeQuiesce` suspends live widget windows + releases their render resources (the same
-`Suspend()` + `OnRenderTierChanged(true)` pair) and forces `RenderOptions.ProcessRenderMode` to
-`SoftwareOnly` up front (dropping the suspect HW render targets before the post-resume storm of DPI
-remaps / re-glues / overlay re-syncs runs); one one-shot 10 s timer (same settle as the engine, NOT
-a watchdog) runs `RecoverPowerResume`, which hands the pipeline back to `RenderMode.Default` (safe
-at any tier — Default under tier 0 is still software) and resumes exactly what this pass suspended.
-
-Composition with the tier pass: quiesce skips the widget half while `_tierPauseActive` (tier owns
-it); recovery while tier-0 is active ADOPTS our suspended list into `_tierSuspendedWidgets` instead
-of resuming behind its back (those windows were already suspended when tier-0 arrived, so the tier
-pass never listed them — without adoption nobody would resume them); a second resume inside the
-settle window recovers first, then quiesces fresh, so nothing is orphaned. Both passes log UNGATED
-`Power resume…` lines with `MemoryFragment()` + census (same reasoning as the tier lines).
-`ClockWidget.Dispose` also unhooks `Tick`/`Loaded`/`Unloaded` and clears the face `Effect`, so
-hide/show cycles (which destroy and recreate the host window every toggle) cannot pin the old tree
-+ ALC per cycle.
-
-**Attribution, not proof:** every tier transition logs a census (per-widget `cache`/`fx`/`vis`
-counts — the clock now reads `cache:0,fx:1`; any `cache:1` on it after this date means a cache crept
-back in).
-
-**2026-09-29 root cause found — it was the `BitmapCache`, and it is gone:** deleting the clock
-stopped the leak, a freshly added clock re-leaked, and the cache-less `CalendarWidget` stays flat —
-so the leak was never a stale window, it was the cache surface itself: allocated on the render device
-present at creation, that device is a zombie after long sleep/hibernation, the cache never hits
-again, and every 10 Hz invalidation re-renders + reallocates it with each allocation stranding
-driver-side. `ClockWidget` no longer sets `staticLayer.CacheMode` (comment at the site explains
-why); per-tick cost without it is just the moved hands + composite via dirty-region tracking, the
-face/`DropShadowEffect` only re-render when actually invalidated. Census expectation for the clock is
-now `cache:0,fx:1`.
-
-The tier-0 + resume-quiesce machinery above is RETAINED (other/future widgets may still cache, and
-the `Effect`/overlay handling still applies) — but a clock-only native-memory climb after this date
-means the burner moved elsewhere, not the cache. Tier lines carry a `private=…MB managed=…MB gdi=…
-user=…` fragment (`App.MemoryFragment`). Those tier lines are deliberately UNGATED — they fire a
-handful of times per driver degradation, and a native-memory incident that only the gated `Health:`
-line could evidence would leave a release build with no record at all. The periodic `Health:` line
-(also census + memory, once a minute) stays behind `GlobalFeaturesSwitches.EnableHealthSnapshots`,
-which is an investigation tool and must stay off in release — do not move the tier-transition data
-behind it.
-
-Read these before widening any of this: if private bytes still climb with `cache:0` persisting after
-a tier-0 pass, the BitmapCache hypothesis is dead and the cost is in the window surfaces, not the
-caches. The census deliberately does **not** count `Storyboard`/`DispatcherTimer` (neither is
-reachable from the visual tree and neither is publicly enumerable) — a leaking animation clock shows
-up as climbing CPU with a flat census, not a climbing census. `CalendarWidget` already stops its nav
-storyboard in `OnSuspend`; keep that in any new animated widget.
-
 ## Related
 
 - Widget authoring reference: [`../../docs/native-widgets.md`](../../docs/native-widgets.md)
 - Windows, chrome and web widgets: [`windows-and-ui.md`](windows-and-ui.md)
-- Wallpaper engine memory constraints: [`live-wallpaper.md`](live-wallpaper.md)
+- Live wallpaper: [`live-wallpaper.md`](live-wallpaper.md)

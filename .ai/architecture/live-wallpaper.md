@@ -1,7 +1,7 @@
 ---
 status: active
-updated: 2026-12-07
-read-when: "Working on the live-wallpaper engine, its desktop layer, renderers, playback pause supervision, or post-resume memory behavior"
+updated: 2026-12-19
+read-when: "Working on the live-wallpaper engine, its desktop layer, renderers, or playback pause supervision"
 ---
 
 # Live wallpaper
@@ -76,45 +76,8 @@ WinEvent was delivered twice and every evaluation walked all top-level windows t
   `try/catch`/`finally` and land on the dispatcher. `StreamRemainingContainersAsync` is typed this
   way for exactly that reason.
 
-## Known issues
-
-### Post-sleep/hibernate native video-memory leak (measured 2026-09-20, mitigated not curable)
-
-Private bytes climb to 1–3 GB after resume. Dump + ETL diagnosis: destroying an active frame-server
-`MediaPlayer` orphans ~32 MB/monitor of Intel GPU driver video memory (`d3d9 → igd9trinity64 →
-dxgkrnl`, write-combined private mappings, ~6 MB/s in the post-resume state). Managed teardown is
-complete when this happens (zero renderers/players/D3D wrappers left, threads reaped) — the strands
-are purely native and only a driver reset reclaims them, so **every full video-pipeline destroy has
-a permanent ~32 MB/monitor cost**.
-
-Consequences, all in `Maktaby.LiveWallpaper/Engine.cs` unless noted:
-
-- Transient notifications (display change, TaskbarCreated, unlock) must NEVER run an immediate
-  `ReapplyAll` — they go through `OnTopologyMightHaveChanged` (cheap re-glue) + the settled pass,
-  which rebuilds only on real topology disagreement; `ReapplyAll` is reserved for genuine
-  layer/device loss.
-- Resume arms a 10 s settle (`ResumeSettleDelay`) plus one recycle gated on actually-elevated private
-  bytes (900 MB absolute / +350 MB growth, once per resume + 30 min cooldown —
-  `EvaluatePostResumeRecycle`); unlock must not shorten a pending resume settle (`OnSessionUnlocked`).
-- Do not add polling memory watchdogs (event-driven checks only, per the Performance expectations in
-  `AGENTS.md`).
-
-Related fixes shipped with it: `VideoRenderer` preload never worked until
-`DataWriter.DetachStream()` was added before disposal (undisposed writer closed the stream →
-`Seek(0)` ODE, silently swallowed → disk streaming forever); preload outcome is logged per upgrade
-(`HIT` / `MISS + filled` / `unavailable`, `VideoRenderer` + GIF path in `ImageRenderer`), and tray
-actions log in `LiveWallpaperManager` so manual toggles are attributable.
-
-`VirtualDesktopWallpaper` can only scope orphan `Desktops\{guid}` keys via the `VirtualDesktopIDs`
-value — absent on some builds (then it falls back to all subkeys, hence `Saved 155…` log lines);
-`SetAll`/`Restore` are diff-before-write so steady state costs reads only.
-
-If private bytes keep climbing with no `Settled topology disagrees` / recycle lines in the log, the
-stranding is happening on live pipelines (driver state) — widen the recycle window, do not add more
-rebuilds.
-
 ## Related
 
-- Native widget memory behavior: [`native-widgets.md`](native-widgets.md)
+- Native widgets: [`native-widgets.md`](native-widgets.md)
 - Overview: [`overview.md`](overview.md)
-- Performance measurements: [`../plans/performance-investigations.md`](../plans/performance-investigations.md)
+- Open performance work: [`../plans/performance-investigations.md`](../plans/performance-investigations.md)

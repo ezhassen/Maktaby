@@ -1,7 +1,7 @@
 ---
 status: implemented
 qa: pending
-updated: 2026-10-14
+updated: 2026-12-19
 read-when: "Changing build.ps1, installer.iss, release.yml, asset naming, the updater's installer selection or the Arabic website"
 ---
 
@@ -32,7 +32,7 @@ Arabic translation of the site.
 ## Decisions (confirmed)
 
 1. **Both flavors ship.** Lean keeps the current asset name byte-for-byte
-   (`Maktaby-{version}-x64-setup.exe`) so existing links, the parked winget manifest and the
+   (`Maktaby-{version}-x64-setup.exe`) so existing links, the winget manifest and the
    updater's exact-match path keep working. Full is additive and carries `-full`.
 2. **Not single-file.** `--self-contained true` with the ordinary directory layout. Single-file
    would fight the collectible-ALC plugin loading and WebView2's native loader for no user
@@ -297,7 +297,7 @@ differently-named exe" vs "iscc was never on PATH". Emit `size_mb`, `sha256`, `p
 
 > **Consumer check:** `/releases/latest/download/Maktaby-latest-x64-setup.exe` is referenced
 > only in `docs/releasing.md:97,100` (Phase 7). The website never used it — `main.js` builds
-> links from the API. The parked `wingetworkflow` winget workflow downloads the *versioned*
+> links from the API. The winget workflow downloads the *versioned*
 > name, so it is unaffected.
 
 ### 4.4 Release notes (replaces `:223-271`)

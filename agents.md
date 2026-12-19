@@ -46,7 +46,7 @@ pwsh .ai/scripts/check-docs.ps1              # after adding or moving docs
 | Orienting in the repo, adding a project or service, layer questions | [`.ai/architecture/overview.md`](.ai/architecture/overview.md) |
 | Desktop surface/layering, Box or container behavior, shell item tracking, hide-all | [`.ai/architecture/desktop-and-boxes.md`](.ai/architecture/desktop-and-boxes.md) |
 | Native widget, WidgetSdk, compile cache, prebuild | [`.ai/architecture/native-widgets.md`](.ai/architecture/native-widgets.md) then [`.opencode/skills/maktaby-native-widgets/SKILL.md`](.opencode/skills/maktaby-native-widgets/SKILL.md) |
-| Live wallpaper, renderers, pause supervision, post-resume memory | [`.ai/architecture/live-wallpaper.md`](.ai/architecture/live-wallpaper.md) |
+| Live wallpaper, renderers, pause supervision | [`.ai/architecture/live-wallpaper.md`](.ai/architecture/live-wallpaper.md) |
 | Window/dialog/theme rules, web widget hosting, exception UI | [`.ai/architecture/windows-and-ui.md`](.ai/architecture/windows-and-ui.md) |
 | Adding or changing a Win32/Shell/COM call | [`.ai/guides/add-native-api.md`](.ai/guides/add-native-api.md) |
 | Building, verifying, installer asset naming | [`.ai/guides/build-and-verify.md`](.ai/guides/build-and-verify.md) |
@@ -55,7 +55,7 @@ pwsh .ai/scripts/check-docs.ps1              # after adding or moving docs
 | Localization (app or native widgets) | [`.ai/plans/localization.md`](.ai/plans/localization.md) + [`.ai/plans/native-widget-localization.md`](.ai/plans/native-widget-localization.md) |
 | Update checker/channels | [`.ai/plans/update-checker.md`](.ai/plans/update-checker.md) |
 | AI widget assistant (preview), provider settings, agent tools | [`.ai/plans/widget-ai-assistant.md`](.ai/plans/widget-ai-assistant.md) |
-| Performance work (startup, memory, measured history) | [`.ai/plans/performance-investigations.md`](.ai/plans/performance-investigations.md) + [`.ai/plans/startup-performance.md`](.ai/plans/startup-performance.md) + [`.ai/plans/memory-improvements.md`](.ai/plans/memory-improvements.md) |
+| Performance work (startup, memory, open follow-ups) | [`.ai/plans/performance-investigations.md`](.ai/plans/performance-investigations.md) + [`.ai/plans/startup-performance.md`](.ai/plans/startup-performance.md) + [`.ai/plans/memory-improvements.md`](.ai/plans/memory-improvements.md) |
 | Open work, tickets, what is already done | [`.ai/plans/work-tracker.md`](.ai/plans/work-tracker.md) |
 
 ## Non-negotiables
