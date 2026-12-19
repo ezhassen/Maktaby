@@ -26,8 +26,8 @@ website all agree on their names, languages and architectures.
 | `Maktaby-{version}-arm64-setup-full.exe` | ~80 MB | **no** | ARM64 |
 
 Plus: installer wizard speaks English **and Arabic**; `Maktaby-latest-x64-setup.exe` is
-**no longer published**; `https://ezhassen.github.io/Maktaby/index.ar.html` is a full RTL
-Arabic translation of the site.
+**no longer published**; `https://ezhassen.github.io/Maktaby/?lang=ar` serves the full RTL
+Arabic translation on the same single site page (English is the default).
 
 ## Decisions (confirmed)
 
@@ -43,8 +43,11 @@ Arabic translation of the site.
 5. **Installer language comes from Inno's official Arabic translation**
    (`compiler:Languages\Arabic.isl`), auto-detected from the OS UI language, overridable via
    the existing `ShowLanguageDialog=auto`.
-6. **Arabic website = separate `index.ar.html`** with `dir="rtl"`, a plain `<a>` language
-   switcher (works with JS off), reciprocal `hreflang`, its own `og:locale` and sitemap entry.
+6. **Arabic website = one page with `?lang=ar`** — `index.html` holds the English markup by
+   default; `assets/js/locale.js` fetches `assets/lang/ar.html` and swaps the body, `lang`,
+   `dir="rtl"` and head metadata before `main.js` boots. A plain `<a>` language switcher
+   links `?lang=ar` / `?lang=en` (a shareable URL), with reciprocal `hreflang` and one sitemap
+   entry. The old `index.ar.html` URL remains as a redirect to `?lang=ar`.
 7. **The updater becomes flavor-aware** and must land *before* the asset matrix ships
    (Phase 1 is first for a reason — see Risk R1).
 
@@ -331,36 +334,46 @@ no `Maktaby-latest-*` anywhere, notes table correct, beta published as pre-relea
 
 ---
 
-# Phase 5 — Website: Arabic page, RTL, and honest downloads
+# Phase 5 — Website: Arabic locale, RTL, and honest downloads
 
 The site is one hand-written `website/index.html` + `main.js` + `styles.css`, no bundler. Keep it
 that way.
 
-### 5.1 `website/index.ar.html`
-Full Arabic translation of all 675 lines: hero, 9 feature cards, 6 screenshots + captions,
+### 5.1 `website/assets/lang/ar.html` + `website/assets/js/locale.js`
+Full Arabic translation of the site: hero, 9 feature cards, 6 screenshots + captions,
 "how it works" + gestures table, install section, 7 FAQ entries, CTA, footer. Reuse the existing
 Arabic glossary from `src/Maktaby/Langs/ar.xlf` (`Tray.*`, `Section.Settings.*`, `Dialog.*`) so
 the site and the app speak identically.
 
-Head block (`index.html:1-88`):
-- `<html lang="ar" dir="rtl">` (line 2).
-- `<title>`, `meta description` (`:7`), `og:title` / `og:description` / `og:image:alt`
-  (`:14-21`) in Arabic.
-- `og:locale` → `ar_AR` + `og:locale:alternate` → `en_US` (`:22`).
-- `canonical` self-referencing to `…/index.ar.html` (`:26`).
-- JSON-LD (`:33-74`): Arabic `description` + `featureList`, add `"inLanguage": "ar"`.
+`index.html` stays the single page and the English default. When `?lang=ar` is present,
+`locale.js` (loaded before `main.js`) fetches `assets/lang/ar.html`, parses it, and swaps:
+- `html` `lang="ar"` + `dir="rtl"`.
+- `<title>`, `meta description`, `og:title` / `og:description` / `og:image:alt` / `og:locale`,
+  `og:locale:alternate` → `en_US`.
+- `canonical` and `og:url` → `https://ezhassen.github.io/Maktaby/?lang=ar`.
+- JSON-LD (`application/ld+json`) with Arabic `description` / `featureList`, `inLanguage: "ar"`
+  and URL `?lang=ar`.
+- The body (excluding scripts; `main.js` boots only after the locale promise resolves).
+`html.locale-loading` hides the English body during the fetch (no flash), with a 5 s inline
+failsafe. Arabic requires JS; old `website/index.ar.html` is a meta-refresh/JS redirect to
+`./?lang=ar` so previously shared links keep working. Browsers block `fetch()` on `file://`
+pages, so there `locale.js` redirects to the standalone `assets/lang/ar.html`. That file
+uses `<base href="../../">` so its CSS/JS/images resolve from the site root, and `main.js`
+pins its `#anchor` links and the language switch to absolute file URLs (the base would
+otherwise make them point at the site root / repo directory).
 
-### 5.2 `hreflang` cluster on **both** pages
+### 5.2 `hreflang` cluster
 ```html
 <link rel="alternate" hreflang="en" href="https://ezhassen.github.io/Maktaby/">
-<link rel="alternate" hreflang="ar" href="https://ezhassen.github.io/Maktaby/index.ar.html">
+<link rel="alternate" hreflang="ar" href="https://ezhassen.github.io/Maktaby/?lang=ar">
 <link rel="alternate" hreflang="x-default" href="https://ezhassen.github.io/Maktaby/">
 ```
-Note `index.html:29` already has a `rel="alternate"` (RSS) — add, don't replace.
+Note `index.html` already has a `rel="alternate"` (RSS) — add, don't replace.
 
 ### 5.3 `website/sitemap.xml`
-Add the Arabic `<url>` plus `<xhtml:link rel="alternate" hreflang="…">` alternates in both
-entries; declare the `xhtml` namespace on `<urlset>` (currently only the plain sitemaps.org one).
+One `<url>` for the English canonical page, with `<xhtml:link rel="alternate" hreflang="…">`
+alternates for `en`, `ar` (`?lang=ar`) and `x-default`; declare the `xhtml` namespace on
+`<urlset>` (currently only the plain sitemaps.org one).
 
 ### 5.4 `styles.css` — make it direction-safe
 Convert the physical properties to logical ones, and add `[dir="rtl"]` overrides for the rest:
@@ -407,9 +420,10 @@ install section is full of `Maktaby-1.0.33-x64-setup-full.exe`.
   name in the install steps (`:466`), the requirements list (`:480-508`).
 
 ### 5.6 `website/build.ps1`
-Line `:49` hardcodes the published file list — add `index.ar.html`, or it silently won't ship.
-`.nojekyll` generation, the `.github/assets` flatten and the print report need no change. A new
-`website/assets/img/social-card-ar.*` is copied automatically by the `assets/**` rule (`:56`).
+The allow-list publishes `index.html`, the legacy `index.ar.html` redirect, `robots.txt` and
+`sitemap.xml`; `assets/lang/ar.html` ships through the `assets/**` copy. `.nojekyll` generation,
+the `.github/assets` flatten and the print report need no change. A new
+`website/assets/img/social-card-ar.*` is copied automatically by the `assets/**` rule.
 
 ### 5.7 Arabic OG card (optional)
 `assets/img/social-card.svg:84-91` has English text baked in. Author `social-card-ar.svg` and
@@ -419,11 +433,12 @@ the Arabic card as SVG only; note it rather than shipping a broken PNG.
 
 ### 5.8 Verify
 ```powershell
-pwsh -File website/build.ps1      # → website/dist, both pages present
+pwsh -File website/build.ps1      # → website/dist, single page + assets/lang/ar.html
 ```
-`pages.yml:53-70` already validates every local `src`/`href` in `dist` recursively, so a broken
-Arabic asset reference fails CI. Then click through: switcher, RTL layout, keyboard lightbox,
-dark/light, mobile menu, download buttons resolving to the right asset on an emulated ARM64 UA.
+`pages.yml` validates every local `src`/`href` in `dist` recursively, so a broken Arabic asset
+reference fails CI. Then click through: `?lang=ar` URL and switcher, legacy redirect, RTL layout,
+keyboard lightbox, dark/light, mobile menu, download buttons resolving to the right asset on an
+emulated ARM64 UA.
 
 ---
 

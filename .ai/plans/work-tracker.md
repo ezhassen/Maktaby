@@ -50,6 +50,7 @@ committed manifest and stamps version, per-architecture hashes and release date 
 - [ ] Re-check the winget manifest script against the two-installer shape (x64/arm64, `-full`): it
   must pick the asset by arch and flavor, not the first hash line.
 - [ ] Arabic OG card: author `assets/img/social-card-ar.svg` and rasterize it; until then
-  `index.ar.html` points at the English card.
+  `?lang=ar` points at the English card (static crawlers also see the English head, since
+  GitHub Pages cannot vary metadata by query string).
 - [ ] Self-contained size: decide whether `SatelliteResourceLanguages` should trim framework
   satellite assemblies and whether .NET exception text should keep following the app language.

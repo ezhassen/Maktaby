@@ -144,6 +144,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.9; flex: none; }
 .icon--sm { width: 14px; height: 14px; }
 
+html.locale-loading body { visibility: hidden; }
+
 /* --------------------------- Ambient background --------------------------- */
 .bg-grid, .bg-glow { position: fixed; inset: 0; pointer-events: none; z-index: -1; }
 .bg-grid {
@@ -618,14 +620,14 @@ kbd {
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
-.winget-heading { font-weight: 600; color: var(--text-1); font-size: .92rem; }
+.winget-heading { font-weight: 600; color: var(--text); font-size: .92rem; }
 .winget-command {
   display: block;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface-2);
-  color: var(--text-1);
+  color: var(--text);
   font-size: .9rem;
   overflow-x: auto;
   white-space: nowrap;

@@ -20,6 +20,7 @@
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Maktaby — boxes, widgets and live wallpapers for Windows 10 and 11" />
 <meta property="og:locale" content="en_US" />
+<meta property="og:locale:alternate" content="ar_AR" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://ezhassen.github.io/Maktaby/assets/img/social-card.png" />
 
@@ -27,11 +28,10 @@
 <link rel="icon" type="image/svg+xml" href="img/app_icon_svg.svg" />
 <link rel="apple-touch-icon" href="img/app_icon_svg.svg" />
 <link rel="alternate" type="application/rss+xml" title="Maktaby releases" href="https://github.com/ezhassen/Maktaby/releases.atom" />
-<!-- Language alternates. Two real documents, so each declares both and itself as
-     canonical. x-default points at English because it is what a visitor with no
-     language preference, or a crawler that cannot match, should be sent to. -->
+<!-- Language alternates. One page serves both languages: the language is selected
+     with ?lang=ar (English is the default). x-default points at English. -->
 <link rel="alternate" hreflang="en" href="https://ezhassen.github.io/Maktaby/" />
-<link rel="alternate" hreflang="ar" href="https://ezhassen.github.io/Maktaby/index.ar.html" />
+<link rel="alternate" hreflang="ar" href="https://ezhassen.github.io/Maktaby/?lang=ar" />
 <link rel="alternate" hreflang="x-default" href="https://ezhassen.github.io/Maktaby/" />
 <link rel="preconnect" href="https://api.github.com" crossorigin />
 <link rel="stylesheet" href="assets/css/styles.css" />
@@ -91,6 +91,15 @@
           ? stored
           : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
     } catch (e) { /* private mode: the markup default stands */ }
+    try {
+      if ((new URLSearchParams(window.location.search).get('lang') || '').toLowerCase() === 'ar') {
+        document.documentElement.classList.add('locale-loading');
+        // Failsafe so a missing locale script can never leave the page hidden.
+        window.setTimeout(function () {
+          document.documentElement.classList.remove('locale-loading');
+        }, 5000);
+      }
+    } catch (e) { /* old browser: locale.js still applies the Arabic body */ }
   })();
 </script>
 </head>
@@ -119,11 +128,10 @@
     </nav>
 
     <div class="header-actions">
-      <!-- Plain links, deliberately not a script-driven switcher: this has to work
-           with JavaScript disabled, and each page has to be reachable by URL. The
-           hreflang links in <head> tell crawlers the two are translations. -->
+      <!-- A real link: the language is a shareable URL parameter (?lang=ar),
+           and both languages live on this single page. -->
       <a class="lang-switch" id="lang-switch"
-         href="index.ar.html" hreflang="ar" lang="ar" dir="rtl"
+         href="?lang=ar" hreflang="ar" lang="ar" dir="rtl"
          title="العربية">العربية</a>
       <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to light theme" title="Toggle theme">
         <svg class="icon icon--sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g stroke-linecap="round"><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></g></svg>
@@ -848,6 +856,7 @@
   <p class="lightbox-hint" aria-hidden="true">&larr; &rarr; to browse &middot; Esc to close</p>
 </div>
 
+<script src="assets/js/locale.js" defer></script>
 <script src="assets/js/main.js" defer></script>
 </body>
 </html>

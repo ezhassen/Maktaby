@@ -3,23 +3,22 @@
     Stages the Maktaby landing page into website/dist for publishing.
 
 .DESCRIPTION
-    The site source lives in website/ (index.html + index.ar.html + robots.txt
-    + sitemap.xml + assets/css + assets/js + assets/img). Every screenshot is
-    referenced from .github/assets instead of being duplicated, so the README and the
-    website can never show different captures of the same build. This script merges the
-    two into a single self-contained dist/ folder:
+    The site source lives in website/ (index.html + robots.txt + sitemap.xml +
+    assets/css + assets/js + assets/img + assets/lang). Every screenshot is referenced
+    from .github/assets instead of being duplicated, so the README and the website can
+    never show different captures of the same build. This script merges them into a
+    single self-contained dist/ folder:
 
-        website/dist/index.html          <- website/index.html       (English, /)
-        website/dist/index.ar.html       <- website/index.ar.html    (Arabic, RTL)
+        website/dist/index.html          <- website/index.html       (single page, ?lang=ar)
+        website/dist/index.ar.html       <- legacy -> ?lang=ar redirect
         website/dist/robots.txt          <- website/robots.txt
         website/dist/sitemap.xml         <- website/sitemap.xml
-        website/dist/assets/**           <- website/assets/**
+        website/dist/assets/**           <- website/assets/**        (includes lang/ar.html)
         website/dist/img/**              <- .github/assets/**
 
-    One page per language rather than one page with a client-side dictionary: the Arabic
-    copy is then real HTML that crawlers and link previews can read, and a reader gets
-    the whole page at once instead of a flash of English followed by a swap. Both pages
-    link to each other with hreflang, and both share assets/js/main.js.
+    One page serves both languages: English markup is the default, and ?lang=ar swaps in
+    the translated Arabic body from assets/lang/ar.html plus page metadata. The language
+    is a shareable URL parameter and the language links reload the same page.
 
     The same script runs locally (to preview) and in .github/workflows/pages.yml
     (to publish), so the published output is whatever this script produced.
@@ -54,8 +53,9 @@ New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 #    Listed explicitly so build.ps1 and dist/.gitignore never end up in the output.
 #
 #    Every published page must be added HERE. This is an allow-list, not a glob, and a new
-#    page that is not on it simply does not ship - silently, with no build error. That is
-#    why index.ar.html is named explicitly rather than picked up by a wildcard.
+#    page that is not on it simply does not ship - silently, with no build error. The
+#    Arabic body ships under assets/lang/ar.html via the assets copy below; the old
+#    index.ar.html URL is kept only as a redirect to ?lang=ar.
 $sitePages = @('index.html', 'index.ar.html', 'robots.txt', 'sitemap.xml')
 foreach ($file in $sitePages) {
     $src = Join-Path $siteRoot $file

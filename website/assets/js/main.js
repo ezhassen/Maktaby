@@ -8,10 +8,10 @@
      4. mobile nav + screenshot lightbox
      5. runtime strings for the current page language
 
-   There is one page per language (index.html, index.ar.html) rather than a client-side
-   dictionary over one document: the Arabic copy is then real HTML that search engines and
-   link previews can read, and the reader gets the whole page at once instead of a flash of
-   English. This file is shared by both, so it asks the document which language it is in.
+   There is one page (index.html): English markup is the default, and index.html?lang=ar
+   loads assets/lang/ar.html through locale.js, which swaps the body and html lang/dir
+   before boot. This file is shared by both languages and asks the document which
+   language it is in.
    ========================================================================= */
 (function () {
   'use strict';
@@ -33,8 +33,12 @@
   var FLAVORS = ['full', 'lean'];
 
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var isRtl = document.documentElement.dir === 'rtl' ||
-              (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
+  var isRtl = false;
+
+  function documentIsRtl() {
+    return document.documentElement.dir === 'rtl' ||
+           (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
+  }
 
   /* Strings this file generates. Everything else is in the page's own markup, where a
      translator can reach it without touching JavaScript. Keep the two languages in the
@@ -657,16 +661,61 @@
     });
   }
 
+  function initStandaloneArabicLinks() {
+    if (window.location.protocol !== 'file:' ||
+        !/\/assets\/lang\/ar\.html$/i.test(window.location.pathname)) return;
+
+    // The standalone Arabic page uses <base href="../../"> so its styles, scripts and
+    // images resolve from the site root. That base also rewrites every relative href,
+    // so pin the in-page anchors and the language switch to absolute file URLs.
+    var currentNoHash = window.location.href.split('#')[0];
+    var indexUrl = window.location.href.split(/[?#]/)[0]
+      .replace(/\/assets\/lang\/ar\.html$/i, '/index.html');
+
+    $$('a[href]').forEach(function (link) {
+      var href = link.getAttribute('href');
+      if (!href) return;
+      if (href.charAt(0) === '#') {
+        link.setAttribute('href', currentNoHash + href);
+      } else if (href.indexOf('?lang=') === 0) {
+        link.setAttribute('href', indexUrl + href);
+      }
+    });
+  }
+
+  function initLanguageSwitch() {
+    $$('.lang-switch').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        var href = link.getAttribute('href');
+        if (!href || href.charAt(0) === '#' || href.indexOf('?lang=') === -1) return;
+        e.preventDefault();
+        window.location.href = href + (window.location.hash || '');
+      });
+    });
+  }
+
   /* -------------------------------- boot ----------------------------------- */
   function boot() {
-    initTheme();
-    initHeader();
-    initNav();
-    initReveals();
-    initLightbox();
-    initYear();
-    initReleases();
-    initStars();
+    var start = function () {
+      isRtl = documentIsRtl();
+      initTheme();
+      initHeader();
+      initStandaloneArabicLinks();
+      initNav();
+      initLanguageSwitch();
+      initReveals();
+      initLightbox();
+      initYear();
+      initReleases();
+      initStars();
+    };
+    var ready = window.maktabyLocaleReady;
+    if (ready && typeof ready.then === 'function') {
+      ready.then(start);
+    } else {
+      start();
+    }
   }
 
   if (document.readyState === 'loading') {

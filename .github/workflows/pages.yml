@@ -1,6 +1,7 @@
 # Publishes the landing page in /website to GitHub Pages.
 #
-# Source of truth is /website (index.html + assets/css + assets/js). Images are
+# Source of truth is /website (index.html + assets/{css,js,lang}). One page serves
+# English and Arabic: ?lang=ar loads assets/lang/ar.html and swaps the body. Images are
 # NOT duplicated into that folder: every <img src="img/..."> resolves to a file
 # in /.github/assets, which website/build.ps1 copies into dist/img at build time.
 # That way the README screenshots and the website screenshots are always the
