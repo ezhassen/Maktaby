@@ -436,6 +436,29 @@ public static partial class User32
     [LibraryImport("user32.dll")]
     public static partial int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr hwnd, IntPtr tpmParams);
 
+    [LibraryImport("user32.dll")]
+    public static partial int GetMenuItemCount(IntPtr hMenu);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetMenuItemID(IntPtr hMenu, int nPos);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetSubMenu(IntPtr hMenu, int nPos);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetMenuState(IntPtr hMenu, uint uId, uint uFlags);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMenuStringW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int GetMenuStringW(IntPtr hMenu, uint uIDItem, [Out] char[] lpString, int cchMax, uint uFlags);
+
+    /// <summary>Managed wrapper around <see cref="GetMenuStringW"/> returning the item label.</summary>
+    public static string GetMenuString(IntPtr hMenu, uint uIDItem, uint uFlags)
+    {
+        var buffer = new char[512];
+        int len = GetMenuStringW(hMenu, uIDItem, buffer, buffer.Length, uFlags);
+        return len > 0 ? new string(buffer, 0, Math.Min(len, buffer.Length)) : string.Empty;
+    }
+
     [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
     public static partial IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
 

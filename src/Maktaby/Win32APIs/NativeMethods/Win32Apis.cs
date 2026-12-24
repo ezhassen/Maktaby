@@ -880,6 +880,19 @@ internal static class Win32Apis
         return false;
     }
 
+    /// <summary>Empties the Recycle Bin with the shell's normal confirmation/progress UI.</summary>
+    public static bool EmptyRecycleBin(IntPtr hwnd)
+    {
+        try
+        {
+            return Shell32.SHEmptyRecycleBinW(hwnd, null, 0) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>Shows the Windows property sheet for a shell item (Alt+Enter behaviour).</summary>
     public static void ShowProperties(IntPtr hwnd, string? path, string? pidlBase64)
     {

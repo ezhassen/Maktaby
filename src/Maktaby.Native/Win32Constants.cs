@@ -137,12 +137,17 @@ public static class Win32Constants
 
     // Menus
     public const uint MF_STRING = 0x0000;
+    public const uint MF_BYPOSITION = 0x0400;
     public const uint MF_SEPARATOR = 0x0800;
     public const uint MF_CHECKED = 0x0008;
     public const uint MF_POPUP = 0x0010;
     public const uint MF_GRAYED = 0x0001;
+    public const uint MF_DISABLED = 0x0002;
     public const uint TPM_RIGHTBUTTON = 0x0002;
     public const uint TPM_RETURNCMD = 0x0100;
+    public const uint SHERB_NOCONFIRMATION = 0x00000001;
+    public const uint SHERB_NOPROGRESSUI = 0x00000002;
+    public const uint SHERB_NOSOUND = 0x00000004;
 
     // Layered windows
     public const uint LWA_ALPHA = 0x0002;

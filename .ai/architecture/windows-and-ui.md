@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-24
+updated: 2026-12-25
 read-when: "Adding or changing a window, dialog, theme resource, web widget host, or the global exception UI"
 ---
 
@@ -42,6 +42,36 @@ keys off `DesktopResolution` (DIP work area) only — rescaling by the DIP ratio
 physical size and relative layout across DPI changes, so there is no physical-pixel special-casing.
 Widgets, containers and the desktop surface live on the **primary display only** — there is no
 multi-monitor positioning support (for now), and rescaling keys off the primary work area alone.
+
+## Desktop item context menu
+
+- `BoxControl` right-click on a desktop item opens the custom Win11-style WPF menu
+  (`Controls/Win11ContextMenu.xaml/.cs`): rounded 8px flyout with subtle border/shadow, 34px rows,
+  icon column, hover/pressed highlights, disabled state, separators, submenu chevrons/checkmarks,
+  scrolling within the work area, and keyboard navigation via the WPF `ContextMenu`. Right-clicking
+  an unselected item selects only it; an already-selected item keeps the selection. Shift+right-click
+  bypasses the custom menu and opens the native classic shell menu directly.
+- Regular filesystem items: top icon action row (Cut, Copy, Rename [single], Share [only when the
+  native shell exposes a share verb], Delete), then Open (bold), Open with… (single file, via
+  `rundll32 shell32.dll,OpenAs_RunDLL`), Copy as path, Properties and the footer Show more options.
+  The footer closes the custom menu and invokes `ShellContextMenu.ShowForPath/ShowForPidl` at the
+  cursor; `WindowDragController` disarm/context-suppression and `NoteMenuClosed` semantics stay.
+- Virtual/special items (`ShellItemFilter.IsVirtualShellItem`: This PC, Network, Recycle Bin,
+  Control Panel, PIDL apps) hide the top action row and enumerate the real shell `IContextMenu`:
+  `ShellContextMenu.CreateContextMenu` queries the native HMENU into a tree
+  (`NativeMenuEntry`: text via `GetMenuStringW`, canonical verb via `GetCommandString`, enabled /
+  checked / default / submenus), keeps `IContextMenu` + HMENU + `IShellItem` alive while the WPF
+  menu is open and disposes/destroys them on close. Chosen leaves invoke `IContextMenu.InvokeCommand`
+  (with the existing `runas` → `ShellExecuteEx` elevation path). Owner-drawn native entries get
+  glyphs mapped by canonical verb/label heuristics with a generic fallback. Missing required verbs
+  get localized fallbacks without duplicating native entries: This PC → Manage (`compmgmt.msc`),
+  Network → Disconnect mapped network drives (confirm, then `net use * /delete /y`), Recycle Bin →
+  Empty Recycle Bin (`SHEmptyRecycleBinW` via `Win32Apis.EmptyRecycleBin`). The footer Show more
+  options remains available for the classic menu.
+- `Controls/Win11ContextMenu` executes a pending action on close while native resources are still
+  alive, then disposes them (or disposes before a queued Show more options action). All custom
+  labels/tooltips live in en/ar xlf (`Box.ItemMenu.*`). FolderPortal file rows keep their existing
+  behavior for now.
 
 ## Web widgets
 

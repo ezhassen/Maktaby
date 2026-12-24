@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -329,6 +330,377 @@ internal static class ShellContextMenu
         catch
         {
             // ignore — fall back to invoking by offset
+        }
+
+        return null;
+    }
+
+    /// <summary>One entry read from a native HMENU produced by IContextMenu.QueryContextMenu.</summary>
+    internal sealed class NativeMenuEntry
+    {
+        public string Text { get; init; } = string.Empty;
+        public string? Verb { get; init; }
+        public uint Offset { get; init; }
+        public bool IsSeparator { get; init; }
+        public bool Enabled { get; init; } = true;
+        public bool Checked { get; init; }
+        public bool IsDefault { get; init; }
+        public NativeMenuEntry[] Children { get; init; } = Array.Empty<NativeMenuEntry>();
+
+        public bool HasChildren => Children.Length > 0;
+    }
+
+    /// <summary>
+    /// Snapshot of a real shell IContextMenu: keeps IContextMenu/HMENU/IShellItem alive so entries
+    /// can be displayed in the Win11 WPF menu and invoked later through InvokeCommand. Dispose
+    /// destroys the HMENU and releases every COM reference.
+    /// </summary>
+    internal sealed class NativeContextMenu : IDisposable
+    {
+        private readonly IContextMenu _ctx;
+        private readonly IntPtr _hMenu;
+        private readonly IShellItem? _item;
+        private readonly string? _parseName;
+
+        public IReadOnlyList<NativeMenuEntry> Entries { get; }
+        public string? ParsingName => _parseName;
+
+        internal NativeContextMenu(IContextMenu ctx, IntPtr hMenu, IShellItem? item, string? parseName, IReadOnlyList<NativeMenuEntry> entries)
+        {
+            _ctx = ctx;
+            _hMenu = hMenu;
+            _item = item;
+            _parseName = parseName;
+            Entries = entries;
+        }
+
+        public void Invoke(NativeMenuEntry entry, IntPtr hwnd)
+        {
+            if (entry is null || entry.IsSeparator || entry.HasChildren)
+            {
+                return;
+            }
+
+            if (string.Equals(entry.Verb, "runas", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrEmpty(_parseName))
+                {
+                    RunAsAdmin(_parseName);
+                }
+                return;
+            }
+
+            var pici = new CMINVOKECOMMANDINFO
+            {
+                cbSize = Marshal.SizeOf<CMINVOKECOMMANDINFO>(),
+                hwnd = hwnd,
+                nShow = 1,
+            };
+
+            IntPtr verbPtr = IntPtr.Zero;
+            if (!string.IsNullOrEmpty(entry.Verb))
+            {
+                verbPtr = Marshal.StringToHGlobalAnsi(entry.Verb);
+                pici.lpVerb = verbPtr;
+            }
+            else
+            {
+                pici.lpVerb = (IntPtr)entry.Offset;
+            }
+
+            try
+            {
+                _ctx.InvokeCommand(ref pici);
+            }
+            catch
+            {
+                // Never let a shell invocation failure take down the app.
+            }
+            finally
+            {
+                if (verbPtr != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(verbPtr);
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            try { User32.DestroyMenu(_hMenu); } catch { }
+            try { Marshal.ReleaseComObject(_ctx); } catch { }
+            if (_item is not null)
+            {
+                try { Marshal.ReleaseComObject(_item); } catch { }
+            }
+        }
+    }
+
+    private static IShellItem? CreateShellItem(string? path, string? pidlBase64)
+    {
+        if (!string.IsNullOrEmpty(pidlBase64))
+        {
+            try
+            {
+                var pidlBytes = Convert.FromBase64String(pidlBase64);
+                var handle = GCHandle.Alloc(pidlBytes, GCHandleType.Pinned);
+                try
+                {
+                    if (Shell32.SHGetSpecialFolderLocation(IntPtr.Zero, 0 /* CSIDL_DESKTOP */, out IntPtr deskPidl) != 0 || deskPidl == IntPtr.Zero)
+                    {
+                        return null;
+                    }
+
+                    try
+                    {
+                        IntPtr absPidl = Shell32.ILCombine(deskPidl, handle.AddrOfPinnedObject());
+                        if (absPidl == IntPtr.Zero)
+                        {
+                            return null;
+                        }
+
+                        try
+                        {
+                            if (Shell32.SHCreateItemFromIDList(absPidl, Shell32.IID_IShellItem, out IShellItem item) == 0 && item is not null)
+                            {
+                                return item;
+                            }
+                        }
+                        finally
+                        {
+                            Shell32.ILFree(absPidl);
+                        }
+                    }
+                    finally
+                    {
+                        Shell32.ILFree(deskPidl);
+                    }
+                }
+                finally
+                {
+                    handle.Free();
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            try
+            {
+                if (Shell32.SHCreateItemFromParsingName(path, IntPtr.Zero, Shell32.IID_IShellItem, out IShellItem item) == 0 && item is not null)
+                {
+                    return item;
+                }
+            }
+            catch { }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Builds a native context-menu snapshot for a filesystem or virtual shell item (path or
+    /// desktop-relative PIDL). Returns null when the shell cannot create a menu.
+    /// </summary>
+    internal static NativeContextMenu? CreateContextMenu(string? path, string? pidlBase64)
+    {
+        var item = CreateShellItem(path, pidlBase64);
+        if (item is null)
+        {
+            return null;
+        }
+
+        IContextMenu? ctx = null;
+        IntPtr hMenu = IntPtr.Zero;
+        try
+        {
+            var bhId = BHID_SFUIObject;
+            var iid = Shell32.IID_IContextMenu;
+            if (item.BindToHandler(IntPtr.Zero, ref bhId, ref iid, out IntPtr ctxPtr) != 0 || ctxPtr == IntPtr.Zero)
+            {
+                Marshal.ReleaseComObject(item);
+                return null;
+            }
+
+            ctx = (IContextMenu)Marshal.GetTypedObjectForIUnknown(ctxPtr, typeof(IContextMenu));
+            hMenu = User32.CreatePopupMenu();
+            if (hMenu == IntPtr.Zero)
+            {
+                Marshal.ReleaseComObject(ctx);
+                Marshal.ReleaseComObject(item);
+                return null;
+            }
+
+            const uint cmfExplore = 0x00000004;
+            int hr = ctx.QueryContextMenu(hMenu, 0, 1, 0x7FFF, cmfExplore);
+            if (hr < 0)
+            {
+                User32.DestroyMenu(hMenu);
+                Marshal.ReleaseComObject(ctx);
+                Marshal.ReleaseComObject(item);
+                return null;
+            }
+
+            var entries = ReadMenuEntries(hMenu, ctx);
+            var parseName = GetParsingName(item);
+            return new NativeContextMenu(ctx, hMenu, item, parseName, entries);
+        }
+        catch
+        {
+            if (hMenu != IntPtr.Zero)
+            {
+                try { User32.DestroyMenu(hMenu); } catch { }
+            }
+            if (ctx is not null)
+            {
+                try { Marshal.ReleaseComObject(ctx); } catch { }
+            }
+            try { Marshal.ReleaseComObject(item); } catch { }
+            return null;
+        }
+    }
+
+    private static List<NativeMenuEntry> ReadMenuEntries(IntPtr hMenu, IContextMenu ctx)
+    {
+        var list = new List<NativeMenuEntry>();
+        int count = User32.GetMenuItemCount(hMenu);
+        if (count <= 0)
+        {
+            return list;
+        }
+
+        for (int pos = 0; pos < count; pos++)
+        {
+            uint state = User32.GetMenuState(hMenu, (uint)pos, MF_BYPOSITION);
+            if ((state & MF_SEPARATOR) != 0)
+            {
+                list.Add(new NativeMenuEntry { IsSeparator = true });
+                continue;
+            }
+
+            string text = User32.GetMenuString(hMenu, (uint)pos, MF_BYPOSITION).Replace("&", string.Empty).Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            IntPtr subMenu = User32.GetSubMenu(hMenu, pos);
+            bool enabled = (state & (MF_GRAYED | MF_DISABLED)) == 0;
+            bool isChecked = (state & MF_CHECKED) != 0;
+
+            if (subMenu != IntPtr.Zero)
+            {
+                var children = ReadMenuEntries(subMenu, ctx);
+                if (children.Count == 0)
+                {
+                    continue;
+                }
+
+                list.Add(new NativeMenuEntry
+                {
+                    Text = text,
+                    Enabled = enabled,
+                    Checked = isChecked,
+                    Children = children.ToArray(),
+                });
+            }
+            else
+            {
+                uint id = User32.GetMenuItemID(hMenu, pos);
+                uint offset = id >= 1 ? id - 1 : 0;
+                string? verb = GetVerb(ctx, offset);
+                list.Add(new NativeMenuEntry
+                {
+                    Text = text,
+                    Enabled = enabled,
+                    Checked = isChecked,
+                    Offset = offset,
+                    Verb = verb,
+                    IsDefault = string.Equals(verb, "open", StringComparison.OrdinalIgnoreCase) && list.Count == 0,
+                });
+            }
+        }
+
+        // Remove leading/trailing/consecutive separators.
+        var cleaned = new List<NativeMenuEntry>(list.Count);
+        foreach (var entry in list)
+        {
+            if (entry.IsSeparator && (cleaned.Count == 0 || cleaned[cleaned.Count - 1].IsSeparator))
+            {
+                continue;
+            }
+            cleaned.Add(entry);
+        }
+        while (cleaned.Count > 0 && cleaned[cleaned.Count - 1].IsSeparator)
+        {
+            cleaned.RemoveAt(cleaned.Count - 1);
+        }
+
+        return cleaned;
+    }
+
+    internal static bool HasVerb(string? path, string? pidlBase64, params string[] verbs)
+    {
+        using var snapshot = CreateContextMenu(path, pidlBase64);
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        return FindVerbEntry(snapshot.Entries, verbs) is not null;
+    }
+
+    internal static bool TryInvokeVerb(string? path, string? pidlBase64, IntPtr hwnd, params string[] verbs)
+    {
+        using var snapshot = CreateContextMenu(path, pidlBase64);
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        var entry = FindVerbEntry(snapshot.Entries, verbs);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        snapshot.Invoke(entry, hwnd);
+        return true;
+    }
+
+    private static NativeMenuEntry? FindVerbEntry(IEnumerable<NativeMenuEntry> entries, string[] verbs)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.IsSeparator)
+            {
+                continue;
+            }
+
+            if (entry.HasChildren)
+            {
+                var nested = FindVerbEntry(entry.Children, verbs);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+                continue;
+            }
+
+            foreach (string wanted in verbs)
+            {
+                if (string.Equals(entry.Verb, wanted, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(entry.Text, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry;
+                }
+            }
         }
 
         return null;

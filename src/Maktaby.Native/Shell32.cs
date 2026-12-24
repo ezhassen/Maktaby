@@ -105,6 +105,11 @@ public static partial class Shell32
     [LibraryImport("shell32.dll", EntryPoint = "SHCreateItemFromIDList")]
     private static partial int SHCreateItemFromIDListCore(IntPtr pidl, in Guid riid, out IntPtr ppv);
 
+    /// <summary>Empties the Recycle Bin (the shell shows its own confirmation/progress UI when
+    /// flags are 0). Returns the HRESULT (S_OK = 0).</summary>
+    [LibraryImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
     public static int SHCreateItemFromParsingName(
         string pszPath,
         IntPtr pbc,

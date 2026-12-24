@@ -2,6 +2,7 @@ using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
 using Maktaby.Core.Services;
 using Maktaby.Helpers;
+using Maktaby.Shared.Interfaces;
 using Maktaby.Native;
 using Maktaby.Shell.Services;
 using Maktaby.ViewModels;
@@ -2413,28 +2414,483 @@ public partial class BoxControl : WidgetControlBase
             return;
         }
 
-        // The native shell menu runs its own modal loop and eats mouse presses in every
-        // window — disarm before and after so no stale origin can start a random drag.
-        // NoteMenuClosed additionally records the close tick so the dismissing press
-        // (delivered late, but with an older message timestamp) can't re-arm a drag.
+        // Explorer/Win11 behavior: right-clicking an unselected item selects only it; clicking
+        // an already-selected item keeps the current multi-selection for the menu verbs.
+        if (!vm.IsSelected)
+        {
+            SelectOnly(vm);
+        }
+
         DisarmDrag("menu-open");
+        Helpers.ToolTipGuard.Close();
+        var clickedBorder = sender as Border;
         var window = Window.GetWindow(this);
-        var hwnd = new WindowInteropHelper(window).Handle;
+        var hwnd = window is not null ? new WindowInteropHelper(window).Handle : IntPtr.Zero;
 
-        if (!string.IsNullOrEmpty(vm.Model.Pidl))
+        // Shift+right-click bypasses the modern menu and opens the real classic shell menu.
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
         {
-            ShellContextMenu.ShowForPidl(hwnd, Convert.FromBase64String(vm.Model.Pidl));
-        }
-        else if (!string.IsNullOrEmpty(vm.Path))
-        {
-            ShellContextMenu.ShowForPath(hwnd, vm.Path);
+            ShowClassicShellMenu(vm, hwnd);
+            _dragOrigin = null;
+            _dragging = false;
+            _moved = false;
+            WindowDragController.NoteMenuClosed();
+            e.Handled = true;
+            return;
         }
 
+        try
+        {
+            if (ShellItemFilter.IsVirtualShellItem(vm.Model))
+            {
+                ShowVirtualItemWin11Menu(vm, clickedBorder, hwnd);
+            }
+            else
+            {
+                ShowRegularItemWin11Menu(vm, clickedBorder, hwnd);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Warning(ex, "Showing Win11 item context menu failed");
+            ShowClassicShellMenu(vm, hwnd);
+            _dragOrigin = null;
+            _dragging = false;
+            _moved = false;
+            WindowDragController.NoteMenuClosed();
+        }
+
+        e.Handled = true;
+    }
+
+    // --- Win11-style context menu for desktop items ---
+
+    private void MenuClosedCleanup()
+    {
         _dragOrigin = null;
         _dragging = false;
         _moved = false;
         WindowDragController.NoteMenuClosed();
-        e.Handled = true;
+    }
+
+    private void ShowWin11Menu(Maktaby.Controls.Win11ContextMenu menu, FrameworkElement target,
+        IEnumerable<Maktaby.Controls.Win11MenuNode> nodes, IDisposable? resources = null)
+    {
+        menu.SetContent(nodes, resources, MenuClosedCleanup);
+        menu.ShowAt(target);
+    }
+
+    private static string GlyphForVerb(string? verb, string? label)
+    {
+        string key = ((verb ?? string.Empty) + " " + (label ?? string.Empty)).ToLowerInvariant();
+        if (key.Contains("runas") || key.Contains("administrator")) return "\uE7EF";
+        if (key.Contains("open with")) return "\uE7AC";
+        if (key.Contains("copy") && key.Contains("path")) return "\uE71B";
+        if (key.Contains("link")) return "\uE71B";
+        if (key.Contains("cut")) return "\uE8C6";
+        if (key.Contains("copy")) return "\uE8C8";
+        if (key.Contains("paste")) return "\uE77F";
+        if (key.Contains("rename")) return "\uE8AC";
+        if (key.Contains("share")) return "\uE72D";
+        if (key.Contains("delete") || key.Contains("remove")) return "\uE74D";
+        if (key.Contains("empty")) return "\uE74D";
+        if (key.Contains("disconnect")) return "\uE8CD";
+        if (key.Contains("map") || key.Contains("network")) return "\uE8CE";
+        if (key.Contains("manage") || key.Contains("propert") || key.Contains("setting")) return "\uE713";
+        if (key.Contains("pin")) return "\uE718";
+        if (key.Contains("refresh")) return "\uE72C";
+        if (key.Contains("print")) return "\uE749";
+        if (key.Contains("send")) return "\uE724";
+        if (key.Contains("edit")) return "\uE70F";
+        if (key.Contains("open")) return "\uE8E5";
+        return "\uE8B7";
+    }
+
+    private void ShowClassicShellMenu(BoxItemViewModel item, IntPtr hwnd)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(item.Model.Pidl))
+            {
+                ShellContextMenu.ShowForPidl(hwnd, Convert.FromBase64String(item.Model.Pidl));
+            }
+            else if (!string.IsNullOrEmpty(item.Path))
+            {
+                ShellContextMenu.ShowForPath(hwnd, item.Path);
+            }
+        }
+        catch
+        {
+            // Classic menu failure must not take down the app.
+        }
+    }
+
+    private Maktaby.Controls.Win11MenuNode CreateShowMoreOptionsNode(BoxItemViewModel item, IntPtr hwnd)
+    {
+        return new Maktaby.Controls.Win11MenuNode
+        {
+            Header = Localization.Loc.Get("Box.ItemMenu.ShowMoreOptions"),
+            Glyph = "\uE712",
+            DisposeResourcesBeforeAction = true,
+            Action = () =>
+            {
+                ShowClassicShellMenu(item, hwnd);
+                WindowDragController.NoteMenuClosed();
+            },
+        };
+    }
+
+    private void AddSeparatorIfNeeded(List<Maktaby.Controls.Win11MenuNode> nodes)
+    {
+        if (nodes.Count > 0 && !nodes[^1].IsSeparator)
+        {
+            nodes.Add(new Maktaby.Controls.Win11MenuNode { IsSeparator = true });
+        }
+    }
+
+    private static bool IsFolderItem(BoxItemViewModel item)
+    {
+        if (item.Model.ItemType == BoxItemType.Folder) return true;
+        try { return !string.IsNullOrEmpty(item.Model.Path) && Directory.Exists(item.Model.Path); }
+        catch { return false; }
+    }
+
+    private static void OpenWithDialog(BoxItemViewModel item)
+    {
+        var path = item.Model.Path;
+        if (string.IsNullOrWhiteSpace(path) || IsFolderItem(item)) return;
+        try
+        {
+            var psi = new ProcessStartInfo("rundll32.exe") { UseShellExecute = true };
+            psi.ArgumentList.Add("shell32.dll,OpenAs_RunDLL");
+            psi.ArgumentList.Add(path);
+            using (Process.Start(psi)) { }
+        }
+        catch
+        {
+            // Best-effort; ignore failures.
+        }
+    }
+
+    private static void CopyPathsAsText(IEnumerable<BoxItemViewModel> items)
+    {
+        var quoted = items
+            .Select(i => i.Model.Path)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => $"\"{p}\"")
+            .ToList();
+        if (quoted.Count == 0) return;
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, quoted));
+        }
+        catch
+        {
+            // Clipboard can be locked momentarily; ignore.
+        }
+    }
+
+    private void ShowRegularItemWin11Menu(BoxItemViewModel clicked, Border? clickedBorder, IntPtr hwnd)
+    {
+        var box = Box;
+        var host = Host;
+        if (box is null || host is null) return;
+
+        var selected = box.Items.Where(i => i.IsSelected).ToList();
+        if (selected.Count == 0) selected.Add(clicked);
+
+        var nodes = new List<Maktaby.Controls.Win11MenuNode>();
+
+        bool single = selected.Count == 1;
+        var singleItem = single ? selected[0] : null;
+        bool shareAvailable = singleItem is not null &&
+            ShellContextMenu.HasVerb(
+                string.IsNullOrEmpty(singleItem.Model.Pidl) ? singleItem.Model.Path : null,
+                singleItem.Model.Pidl,
+                "share", "Windows.Share", "Share");
+
+        var actions = new List<Maktaby.Controls.Win11ActionButton>
+        {
+            new()
+            {
+                Glyph = "\uE8C6",
+                ToolTip = Localization.Loc.Get("Box.ItemMenu.Cut"),
+                Action = () => CopySelectedItems(cut: true),
+                Enabled = selected.Count > 0,
+            },
+            new()
+            {
+                Glyph = "\uE8C8",
+                ToolTip = Localization.Loc.Get("Box.ItemMenu.Copy"),
+                Action = () => CopySelectedItems(cut: false),
+                Enabled = selected.Count > 0,
+            },
+            new()
+            {
+                Glyph = "\uE8AC",
+                ToolTip = Localization.Loc.Get("Box.ItemMenu.Rename"),
+                Action = () =>
+                {
+                    if (singleItem is not null && clickedBorder is not null)
+                    {
+                        StartRename(singleItem, clickedBorder);
+                    }
+                },
+                Enabled = single && singleItem is not null && clickedBorder is not null,
+            },
+        };
+
+        if (singleItem is not null && shareAvailable)
+        {
+            actions.Add(new Maktaby.Controls.Win11ActionButton
+            {
+                Glyph = "\uE72D",
+                ToolTip = Localization.Loc.Get("Box.ItemMenu.Share"),
+                Action = () =>
+                {
+                    ShellContextMenu.TryInvokeVerb(
+                        string.IsNullOrEmpty(singleItem.Model.Pidl) ? singleItem.Model.Path : null,
+                        singleItem.Model.Pidl,
+                        hwnd,
+                        "share", "Windows.Share", "Share");
+                },
+            });
+        }
+
+        actions.Add(new Maktaby.Controls.Win11ActionButton
+        {
+            Glyph = "\uE74D",
+            ToolTip = Localization.Loc.Get("Box.ItemMenu.Delete"),
+            Action = () => _ = host.DeleteItems(selected, permanent: false),
+            Enabled = selected.Count > 0,
+        });
+        nodes.Add(new Maktaby.Controls.Win11MenuNode { Actions = actions });
+        nodes.Add(new Maktaby.Controls.Win11MenuNode { IsSeparator = true });
+
+        var open = new Maktaby.Controls.Win11MenuNode
+        {
+            Header = Localization.Loc.Get("Box.ItemMenu.Open"),
+            Glyph = GlyphForVerb("open", null),
+            Bold = true,
+            Enabled = selected.Count > 0,
+            Action = () =>
+            {
+                foreach (var item in selected)
+                {
+                    OpenItem(item);
+                }
+            },
+        };
+        nodes.Add(open);
+
+        if (single && singleItem is not null && !IsFolderItem(singleItem))
+        {
+            var openWithItem = singleItem;
+            nodes.Add(new Maktaby.Controls.Win11MenuNode
+            {
+                Header = Localization.Loc.Get("Box.ItemMenu.OpenWith"),
+                Glyph = GlyphForVerb("open with", null),
+                Action = () => OpenWithDialog(openWithItem),
+            });
+        }
+
+        AddSeparatorIfNeeded(nodes);
+        nodes.Add(new Maktaby.Controls.Win11MenuNode
+        {
+            Header = Localization.Loc.Get("Box.ItemMenu.CopyAsPath"),
+            Glyph = "\uE71B",
+            Enabled = selected.Count > 0,
+            Action = () => CopyPathsAsText(selected),
+        });
+
+        AddSeparatorIfNeeded(nodes);
+        var propItem = selected[0];
+        nodes.Add(new Maktaby.Controls.Win11MenuNode
+        {
+            Header = Localization.Loc.Get("Box.ItemMenu.Properties"),
+            Glyph = "\uE713",
+            Action = () => ShowProperties(propItem),
+        });
+
+        AddSeparatorIfNeeded(nodes);
+        nodes.Add(CreateShowMoreOptionsNode(clicked, hwnd));
+
+        var menu = new Maktaby.Controls.Win11ContextMenu();
+        ShowWin11Menu(menu, (FrameworkElement?)clickedBorder ?? this, nodes);
+    }
+
+    private void ShowVirtualItemWin11Menu(BoxItemViewModel clicked, Border? clickedBorder, IntPtr hwnd)
+    {
+        var snapshot = ShellContextMenu.CreateContextMenu(
+            string.IsNullOrEmpty(clicked.Model.Pidl) ? clicked.Path : null,
+            clicked.Model.Pidl);
+        if (snapshot is null)
+        {
+            // No native menu: fall back to the classic shell menu rather than showing an empty one.
+            ShowClassicShellMenu(clicked, hwnd);
+            _dragOrigin = null;
+            _dragging = false;
+            _moved = false;
+            WindowDragController.NoteMenuClosed();
+            return;
+        }
+
+        var nodes = new List<Maktaby.Controls.Win11MenuNode>();
+        foreach (var entry in snapshot.Entries)
+        {
+            AddNativeEntryNodes(nodes, entry, snapshot, hwnd);
+        }
+
+        // Verify the user-required special verbs exist in the native menu; if a shell build omits
+        // one, add a localized fallback without duplicating a present entry.
+        string identity = GetShellItemIdentity(clicked);
+        if (identity.Contains("20D04FE0-3AEA-1069-A2D8-08002B30309D", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!NativeEntriesContain(snapshot.Entries, "manage"))
+            {
+                AddSeparatorIfNeeded(nodes);
+                nodes.Add(new Maktaby.Controls.Win11MenuNode
+                {
+                    Header = Localization.Loc.Get("Box.ItemMenu.Manage"),
+                    Glyph = GlyphForVerb("manage", null),
+                    Action = () =>
+                    {
+                        try { using var p = Process.Start(new ProcessStartInfo("compmgmt.msc") { UseShellExecute = true }); } catch { }
+                    },
+                });
+            }
+        }
+        else if (identity.Contains("F02C1A0D-BE21-4350-88B0-7367FC96EF3C", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!NativeEntriesContain(snapshot.Entries, "disconnect"))
+            {
+                AddSeparatorIfNeeded(nodes);
+                nodes.Add(new Maktaby.Controls.Win11MenuNode
+                {
+                    Header = Localization.Loc.Get("Box.ItemMenu.DisconnectMappedDrives"),
+                    Glyph = GlyphForVerb("disconnect", null),
+                    Action = () => _ = DisconnectMappedDrivesAsync(),
+                });
+            }
+        }
+        else if (identity.Contains("645FF040-5081-101B-9F08-00AA002F954E", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!NativeEntriesContain(snapshot.Entries, "empty"))
+            {
+                AddSeparatorIfNeeded(nodes);
+                nodes.Add(new Maktaby.Controls.Win11MenuNode
+                {
+                    Header = Localization.Loc.Get("Box.ItemMenu.EmptyRecycleBin"),
+                    Glyph = GlyphForVerb("empty recycle bin", null),
+                    Action = () => Win32Apis.EmptyRecycleBin(hwnd),
+                });
+            }
+        }
+
+        AddSeparatorIfNeeded(nodes);
+        nodes.Add(CreateShowMoreOptionsNode(clicked, hwnd));
+
+        var menu = new Maktaby.Controls.Win11ContextMenu();
+        ShowWin11Menu(menu, (FrameworkElement?)clickedBorder ?? this, nodes, snapshot);
+    }
+
+    private static string GetShellItemIdentity(BoxItemViewModel item)
+    {
+        if (!string.IsNullOrEmpty(item.Path)) return item.Path;
+        if (!string.IsNullOrEmpty(item.Model.Pidl))
+        {
+            try
+            {
+                var parse = Win32Apis.GetPidlParseName(item.Model.Pidl);
+                if (!string.IsNullOrEmpty(parse)) return parse;
+            }
+            catch { }
+        }
+        return item.DisplayName ?? string.Empty;
+    }
+
+    private void AddNativeEntryNodes(List<Maktaby.Controls.Win11MenuNode> nodes,
+        ShellContextMenu.NativeMenuEntry entry, ShellContextMenu.NativeContextMenu snapshot, IntPtr hwnd)
+    {
+        if (entry.IsSeparator)
+        {
+            if (nodes.Count > 0 && !nodes[^1].IsSeparator)
+            {
+                nodes.Add(new Maktaby.Controls.Win11MenuNode { IsSeparator = true });
+            }
+            return;
+        }
+
+        var node = new Maktaby.Controls.Win11MenuNode
+        {
+            Header = entry.Text,
+            Glyph = GlyphForVerb(entry.Verb, entry.Text),
+            Enabled = entry.Enabled,
+            Bold = entry.IsDefault,
+            Checkable = entry.Checked,
+            Checked = entry.Checked,
+        };
+
+        if (entry.HasChildren)
+        {
+            foreach (var child in entry.Children)
+            {
+                AddNativeEntryNodes(node.Children, child, snapshot, hwnd);
+            }
+            if (node.Children.Count == 0) return;
+        }
+        else
+        {
+            var capturedEntry = entry;
+            node.Action = () => snapshot.Invoke(capturedEntry, hwnd);
+        }
+
+        nodes.Add(node);
+    }
+
+    private static bool NativeEntriesContain(IEnumerable<ShellContextMenu.NativeMenuEntry> entries, string needle)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.IsSeparator) continue;
+            if ((entry.Text ?? string.Empty).Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                (entry.Verb ?? string.Empty).Contains(needle, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (entry.HasChildren && NativeEntriesContain(entry.Children, needle)) return true;
+        }
+        return false;
+    }
+
+    private async Task DisconnectMappedDrivesAsync()
+    {
+        try
+        {
+            var dialogs = App.Services?.GetService<IDialogService>();
+            if (dialogs is not null)
+            {
+                bool confirmed = await dialogs.ShowConfirmAsync(
+                    Localization.Loc.Get("Box.ItemMenu.DisconnectConfirm"),
+                    new DialogOptions
+                    {
+                        Title = Localization.Loc.Get("Box.ItemMenu.DisconnectMappedDrives"),
+                        PrimaryButtonText = Localization.Loc.Get("Dialog.Yes"),
+                        PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Caution,
+                    });
+                if (!confirmed) return;
+            }
+
+            using var process = Process.Start(new ProcessStartInfo("net.exe", "use * /delete /y")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
+        catch
+        {
+            // Best-effort shell/network action.
+        }
     }
 
     private void ItemBorder_ContextMenuOpening(object sender, ContextMenuEventArgs e)

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-24
+updated: 2026-12-25
 read-when: "Working on desktop layering, Box or container behavior, box styling/roll transitions, desktop item tracking (shell watcher, rules, snapshot), or the hide-all toggle"
 ---
 
@@ -244,6 +244,13 @@ item was placed.
   Recycle-Bin drag hotspot in `BoxControl` exclude virtual items from
   `IFileOperationService.DeleteAsync` and remove them from the boxes only (virtual-only delete
   never pauses the watcher or touches the shell; filesystem items keep normal behavior).
+- **Item context menu** — `BoxControl` item right-click uses the custom Win11-style
+  `Win11ContextMenu` (top Cut/Copy/Rename/Share/Delete icon actions, Open/Open with/Copy as
+  path/Properties, footer Show more options; Shift+right-click opens the classic menu directly).
+  Virtual shell items instead enumerate their real `IContextMenu` into the same WPF chrome so
+  special verbs (This PC Manage, Network Disconnect mapped network drives, Recycle Bin Empty
+  Recycle Bin) surface in the modern style; native COM/menu handles stay alive until close and
+  are then released.
 
 ## Known issues
 
