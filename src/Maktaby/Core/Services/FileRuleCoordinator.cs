@@ -237,11 +237,27 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
 
     private bool AlreadyTracked(BoxItem item)
     {
+        bool virtualItem = ShellItemFilter.IsVirtualShellItem(item);
+        string virtualName = (item.DisplayName ?? string.Empty).Trim();
+
         foreach (var box in _boxService.GetBoxes())
         {
-            if (box.Items.Any(i => BoxItem.RefersToSame(i, item)))
+            foreach (var existing in box.Items)
             {
-                return true;
+                if (BoxItem.RefersToSame(existing, item))
+                {
+                    return true;
+                }
+
+                // Virtual shell duplicates (e.g. two Control Panel CLSIDs) share a display name;
+                // one tracked virtual item is enough so watcher events cannot add the twin.
+                if (virtualItem &&
+                    !string.IsNullOrEmpty(virtualName) &&
+                    ShellItemFilter.IsVirtualShellItem(existing) &&
+                    string.Equals((existing.DisplayName ?? string.Empty).Trim(), virtualName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
             }
         }
 
@@ -295,7 +311,9 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
             return false;
         }
 
-        if (!string.IsNullOrEmpty(item.Path))
+        // Virtual shell-namespace items (Control Panel, Recycle Bin, ...) have no filesystem
+        // backing; sending "::{GUID}" to IFileOperation fails, so remove them from boxes only.
+        if (!ShellItemFilter.IsVirtualShellItem(item) && !string.IsNullOrEmpty(item.Path))
         {
             _watcher.Pause();
             try
@@ -336,7 +354,18 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
         {
             return false;
         }
-        var itemsPaths = items.Where(d => !string.IsNullOrEmpty(d.Path)).Select(d => d.Path).ToList();
+
+        var itemList = items.Where(i => i is not null).ToList();
+        if (itemList.Count == 0)
+        {
+            return false;
+        }
+
+        // Only filesystem-backed items go to the shell delete; virtual shell items are box-only.
+        var itemsPaths = itemList
+            .Where(d => !ShellItemFilter.IsVirtualShellItem(d) && !string.IsNullOrEmpty(d.Path))
+            .Select(d => d.Path)
+            .ToList();
         if (itemsPaths.Any())
         {
             _watcher.Pause();
@@ -353,7 +382,7 @@ public sealed class FileRuleCoordinator : IFileRuleCoordinator
             }
         }
 
-        foreach (var item in items)
+        foreach (var item in itemList)
         {
             // Remove the (now-deleted) item from every DesktopItems box it was tracked in.
             foreach (var box in _boxService.GetBoxes())

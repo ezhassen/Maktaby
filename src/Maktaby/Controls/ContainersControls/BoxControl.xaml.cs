@@ -1,5 +1,6 @@
 using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
+using Maktaby.Core.Services;
 using Maktaby.Helpers;
 using Maktaby.Native;
 using Maktaby.Shell.Services;
@@ -1459,7 +1460,20 @@ public partial class BoxControl : WidgetControlBase
             var sources = new List<string>();
             if (e.Data.GetData(DndFormats.BoxItems) is List<BoxItemViewModel> boxItems)
             {
-                sources.AddRange(boxItems.Select(i => i.Model?.Path).Where(p => !string.IsNullOrWhiteSpace(p))!);
+                // Virtual shell items cannot be sent to IFileOperation (no filesystem backing):
+                // remove them from the box(es) only; filesystem items still go to the Recycle Bin.
+                var virtualItems = boxItems
+                    .Where(i => i.Model is not null && ShellItemFilter.IsVirtualShellItem(i.Model))
+                    .ToList();
+                if (virtualItems.Count > 0 && Host is not null)
+                {
+                    try { await Host.DeleteItems(virtualItems, permanent: false); } catch { }
+                }
+
+                sources.AddRange(boxItems
+                    .Where(i => i.Model is not null && !ShellItemFilter.IsVirtualShellItem(i.Model))
+                    .Select(i => i.Model.Path)
+                    .Where(p => !string.IsNullOrWhiteSpace(p))!);
             }
             else if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
             {

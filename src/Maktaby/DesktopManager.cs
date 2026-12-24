@@ -1118,10 +1118,17 @@ public sealed class DesktopManager
             }
         }
 
-        // Create entries for desktop items that aren't represented in any box yet.
+        // Create entries for desktop items that aren't represented in any box yet. Virtual shell
+        // items are skipped here: they are seeded only on first-run/default build, so a virtual
+        // item the user removed from a box (Control Panel, etc.) stays removed across restarts.
         var defaultId = DefaultBoxId();
         foreach (var item in current)
         {
+            if (ShellItemFilter.IsVirtualShellItem(item))
+            {
+                continue;
+            }
+
             if (IsAlreadyTracked(item))
             {
                 continue;

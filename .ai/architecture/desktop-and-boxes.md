@@ -132,8 +132,9 @@ read-when: "Working on desktop layering, Box or container behavior, box styling/
   `WindowState.Normal`, a valid HWND, `SystemParameters.ClientAreaAnimation && UIEffects`, and no
   drag in progress; otherwise the window snaps. During the transition `ResizeMode=NoResize`,
   `MinWidth/MinHeight=0`, `MaxWidth/MaxHeight=Infinity` prevent coercion, the body stays visible
-  and is clipped by the shrinking window, the tab strip collapses up front when rolling in so it
-  never squeezes with the header, and the header rotates for Left/Right rolls. At the end
+  and is clipped by the shrinking window, the tab strip stays visible when the box has tabs so it
+  clips/reveals with the window (never squeezing with the header), and the header rotates for
+  Left/Right rolls. At the end
   the window snaps to `GetDisplayedRect()`, applies the final Min/Max/ResizeMode, body
   visibility/chrome, orientation, roll icon and folder watcher; an in-flight animation is
   finished instantly before a new transition, and cancelled/snapped on Hide/Suspend/Closed.
@@ -226,6 +227,23 @@ item was placed.
 - **Startup reconcile** — `DesktopManager.ReconcileItemsAsync` enumerates the live desktop, drops
   persisted items that no longer exist (PIDL-only entries are preserved: they cannot be verified
   against the desktop), and adds untracked desktop items by rule with the default box as fallback.
+- **Virtual shell items** — Windows virtual desktop namespace entries (Control Panel, Recycle Bin,
+  etc.) have non-filesystem parsing paths such as `::{GUID}` (sometimes two CLSIDs for the same
+  display name, e.g. canonical Control Panel `26EE...` folder vs `5399...` file).
+  `ShellItemFilter.IsVirtualShellPath/IsVirtualShellItem` classify by Path only (null/empty/not
+  fully-qualified filesystem path; a Pidl alone does not mark a real shortcut virtual).
+  `DesktopService.GetDesktopItemsAsync` buffers the enumeration and dedupes virtual items by
+  trimmed case-insensitive display name, preferring the `Folder` variant, while real filesystem
+  items with duplicate names keep both. `FileRuleCoordinator.AlreadyTracked` also treats a
+  virtual item as tracked when any box holds a virtual item with the same display name (watcher
+  duplicates cannot re-add the twin). In reconcile, the removal pass cleans an old persisted
+  duplicate (only the canonical path remains in the deduped current list) and the add pass skips
+  untracked virtual items so user-removed virtual items stay removed across restarts; the
+  first-run default box still seeds them from the deduped desktop enumeration. Virtual items
+  cannot be deleted by the shell, so Delete (`DeleteItemAsync`/`DeleteItemsAsync`) and the
+  Recycle-Bin drag hotspot in `BoxControl` exclude virtual items from
+  `IFileOperationService.DeleteAsync` and remove them from the boxes only (virtual-only delete
+  never pauses the watcher or touches the shell; filesystem items keep normal behavior).
 
 ## Known issues
 
