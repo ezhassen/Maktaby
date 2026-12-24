@@ -82,28 +82,45 @@
                 </ListBox>
             </Border>
 
-            <ScrollViewer
-                x:Name="ContentScroll"
-                Grid.Column="1"
-                Padding="16,8,16,8"
-                ScrollChanged="ContentScroll_ScrollChanged"
-                SizeChanged="ContentScroll_SizeChanged"
-                VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <GroupBox
-                        x:Name="SectionPreview"
-                        Margin="0,0,0,12"
-                        Header="{loc:LocKey Section.Settings.Preview}">
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!--  Pinned preview: stays visible while the sections below scroll.  -->
+                <GroupBox
+                    x:Name="SectionPreview"
+                    Grid.Row="0"
+                    Margin="16,8,16,4"
+                    Header="{loc:LocKey Section.Settings.Preview}">
+                    <Border
+                        x:Name="PreviewDesktop"
+                        Padding="16"
+                        CornerRadius="8">
                         <Border
-                            x:Name="PreviewDesktop"
-                            Padding="16"
-                            CornerRadius="8">
-                            <Border
-                                x:Name="PreviewBox"
-                                Width="320"
-                                Height="160"
-                                Padding="0"
-                                CornerRadius="8">
+                            x:Name="PreviewBox"
+                            Width="320"
+                            Height="160"
+                            Padding="0"
+                            CornerRadius="8"
+                            SizeChanged="PreviewBox_SizeChanged">
+                            <Grid>
+                                <!--
+                                    Background image / frosted synthetic backdrop + window dim, clipped to
+                                    the preview's rounded corners and kept behind the header/body content.
+                                -->
+                                <Grid x:Name="PreviewBackgroundLayer" IsHitTestVisible="False">
+                                    <Image
+                                        x:Name="PreviewBackgroundImage"
+                                        RenderOptions.BitmapScalingMode="HighQuality"
+                                        Stretch="UniformToFill" />
+                                    <Border
+                                        x:Name="PreviewDimLayer"
+                                        Background="Black"
+                                        Opacity="0"
+                                        Visibility="Collapsed" />
+                                </Grid>
                                 <DockPanel LastChildFill="True">
                                     <Border
                                         x:Name="PreviewHeader"
@@ -123,12 +140,21 @@
                                         VerticalAlignment="Top"
                                         Orientation="Horizontal" />
                                 </DockPanel>
-                            </Border>
+                            </Grid>
                         </Border>
-                    </GroupBox>
+                    </Border>
+                </GroupBox>
 
-                    <GroupBox
-                        x:Name="SectionAppearance"
+                <ScrollViewer
+                    x:Name="ContentScroll"
+                    Grid.Row="1"
+                    Padding="16,8,16,8"
+                    ScrollChanged="ContentScroll_ScrollChanged"
+                    SizeChanged="ContentScroll_SizeChanged"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <GroupBox
+                            x:Name="SectionAppearance"
                         Margin="0,0,0,12"
                         Header="{loc:LocKey Section.Settings.Appearance}">
                         <StackPanel Margin="8">
@@ -248,6 +274,121 @@
                                     <ui:Button
                                         Command="{Binding ResetToDefaultCommand}"
                                         CommandParameter="DefaultBoxThemeOption"
+                                        Style="{StaticResource ResetButton}">
+                                        <ui:SymbolIcon Symbol="ArrowCounterclockwise24" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="{loc:LocKey Section.Settings.DefaultBoxTitlePosition}" />
+                                <TextBlock
+                                    Margin="0,0,0,4"
+                                    FontSize="11"
+                                    Foreground="#999999"
+                                    Text="{loc:LocKey Section.Settings.DefaultBoxTitlePositionHint}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox
+                                        Width="200"
+                                        ItemsSource="{Binding BoxTitlePositionOptions}"
+                                        SelectedItem="{Binding DefaultBoxTitlePosition, UpdateSourceTrigger=PropertyChanged}" />
+                                    <ui:Button
+                                        Command="{Binding ResetToDefaultCommand}"
+                                        CommandParameter="DefaultBoxTitlePosition"
+                                        Style="{StaticResource ResetButton}">
+                                        <ui:SymbolIcon Symbol="ArrowCounterclockwise24" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="{loc:LocKey Section.Settings.DefaultBoxBlurRadius}" />
+                                <TextBlock
+                                    Margin="0,0,0,4"
+                                    FontSize="11"
+                                    Foreground="#999999"
+                                    Text="{loc:LocKey Section.Settings.DefaultBoxBlurRadiusHint}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Slider
+                                        Width="320"
+                                        HorizontalAlignment="Left"
+                                        IsMoveToPointEnabled="True"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="64"
+                                        Minimum="0"
+                                        TickFrequency="1"
+                                        Value="{Binding DefaultBoxBlurRadius}" />
+                                    <TextBlock
+                                        Width="48"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Text="{Binding DefaultBoxBlurRadius, StringFormat={}{0:0}}" />
+                                    <ui:Button
+                                        Command="{Binding ResetToDefaultCommand}"
+                                        CommandParameter="DefaultBoxBlurRadius"
+                                        Style="{StaticResource ResetButton}">
+                                        <ui:SymbolIcon Symbol="ArrowCounterclockwise24" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="{loc:LocKey Section.Settings.DefaultBoxBackdropDim}" />
+                                <TextBlock
+                                    Margin="0,0,0,4"
+                                    FontSize="11"
+                                    Foreground="#999999"
+                                    Text="{loc:LocKey Section.Settings.DefaultBoxBackdropDimHint}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Slider
+                                        Width="320"
+                                        HorizontalAlignment="Left"
+                                        IsMoveToPointEnabled="True"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="1"
+                                        Minimum="0"
+                                        TickFrequency="0.05"
+                                        Value="{Binding DefaultBoxBackdropDim}" />
+                                    <TextBlock
+                                        Width="48"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Text="{Binding DefaultBoxBackdropDim, StringFormat={}{0:0.00}}" />
+                                    <ui:Button
+                                        Command="{Binding ResetToDefaultCommand}"
+                                        CommandParameter="DefaultBoxBackdropDim"
+                                        Style="{StaticResource ResetButton}">
+                                        <ui:SymbolIcon Symbol="ArrowCounterclockwise24" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock FontWeight="Bold" Text="{loc:LocKey Section.Settings.DefaultBoxBackgroundImage}" />
+                                <TextBlock
+                                    Margin="0,0,0,4"
+                                    FontSize="11"
+                                    Foreground="#999999"
+                                    Text="{loc:LocKey Section.Settings.DefaultBoxBackgroundImageHint}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:TextBox
+                                        Width="360"
+                                        Text="{Binding DefaultBoxBackgroundImage, UpdateSourceTrigger=PropertyChanged}" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"
+                                        Appearance="Secondary"
+                                        Click="BackgroundImageBrowse_Click"
+                                        Content="{loc:LocKey BoxSettings.Browse}" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        Padding="8,2"
+                                        Appearance="Secondary"
+                                        Click="BackgroundImageClear_Click"
+                                        Content="{loc:LocKey BoxSettings.Clear}" />
+                                    <ui:Button
+                                        Command="{Binding ResetToDefaultCommand}"
+                                        CommandParameter="DefaultBoxBackgroundImage"
                                         Style="{StaticResource ResetButton}">
                                         <ui:SymbolIcon Symbol="ArrowCounterclockwise24" />
                                     </ui:Button>
@@ -764,7 +905,8 @@
                     <!--  Spacer: sized in code-behind so the last section can scroll up to the top.  -->
                     <Border x:Name="BottomSpacer" />
                 </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </Grid>
         </Grid>
 
         <StackPanel

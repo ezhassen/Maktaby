@@ -33,13 +33,14 @@ public partial class SettingsView : AppWindows.AppFluentWindow
         InitializeComponent();
         DataContext = vm;
 
-        //populate _sectionNames from CategoryList ListBoxItems instead of hardcoding it (making adding new or re-ordaring easy)
+        //populate _sectionNames from CategoryList ListBoxItems instead of hardcoding it (making adding new or re-ordaring easy).
+        //SectionPreview is pinned above the scroll viewer, so it is not a scroll-spy target.
         _sectionNames = new List<string>();
         foreach (var item in CategoryList.Items)
         {
             if (item is System.Windows.Controls.ListBoxItem listBoxItem)
             {
-                if (listBoxItem.Tag is string sn)
+                if (listBoxItem.Tag is string sn && sn != "SectionPreview")
                 {
                     _sectionNames.Add(sn);
                 }
@@ -114,6 +115,16 @@ public partial class SettingsView : AppWindows.AppFluentWindow
         var item = FindVisualAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
         if (item is null || item.Tag is not string name)
         {
+            return;
+        }
+
+        if (name == "SectionPreview")
+        {
+            // The preview is pinned above the scroll viewer: flash it in place, never scroll to it.
+            if (FindName(name) is Control pinnedPreview)
+            {
+                FlashSection(pinnedPreview);
+            }
             return;
         }
 
@@ -292,6 +303,72 @@ public partial class SettingsView : AppWindows.AppFluentWindow
         PreviewBox.BorderThickness = palette.Thickness;
         PreviewHeader.Background = palette.HeaderBack;
         PreviewTitle.Foreground = palette.HeaderFore;
+
+        // Background image + blur/dim, mirroring BoxContainerWindow.ApplyBackgroundLayer.
+        var backgroundImage = BoxBackgroundImageCache.Get(palette.BackgroundImage);
+        if (backgroundImage is null && palette.BlurRadius > 0)
+        {
+            Color fill = (palette.Back as SolidColorBrush)?.Color ?? Colors.Black;
+            Color fore = (palette.Fore as SolidColorBrush)?.Color ?? Colors.White;
+            backgroundImage = BoxSyntheticBackdrop.Get(fill, fore);
+        }
+
+        if (backgroundImage is null)
+        {
+            PreviewBackgroundImage.Source = null;
+            PreviewBackgroundImage.Effect = null;
+            PreviewBackgroundImage.Margin = new Thickness(0);
+            PreviewBackgroundImage.Opacity = 1;
+        }
+        else
+        {
+            PreviewBackgroundImage.Source = backgroundImage;
+            PreviewBackgroundImage.Opacity = palette.Back.Opacity;
+            if (palette.BlurRadius > 0)
+            {
+                double radius = palette.BlurRadius;
+                PreviewBackgroundImage.Effect = new BlurEffect
+                {
+                    Radius = radius,
+                    KernelType = KernelType.Gaussian,
+                    RenderingBias = RenderingBias.Performance,
+                };
+                double overscan = 4 + radius * 2;
+                PreviewBackgroundImage.Margin = new Thickness(-overscan);
+            }
+            else
+            {
+                PreviewBackgroundImage.Effect = null;
+                PreviewBackgroundImage.Margin = new Thickness(0);
+            }
+        }
+
+        PreviewDimLayer.Background = Brushes.Black;
+        PreviewDimLayer.Opacity = palette.BackdropDim;
+        PreviewDimLayer.Visibility = palette.BackdropDim > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (PreviewBackgroundLayer is not null)
+        {
+            double width = PreviewBox.ActualWidth > 0 ? PreviewBox.ActualWidth : PreviewBox.Width;
+            double height = PreviewBox.ActualHeight > 0 ? PreviewBox.ActualHeight : PreviewBox.Height;
+            if (width > 0 && height > 0)
+            {
+                PreviewBackgroundLayer.Clip = new RectangleGeometry(new Rect(0, 0, width, height), 8, 8);
+            }
+        }
+
+        PreviewTitle.TextAlignment = palette.TitlePosition switch
+        {
+            BoxTitlePosition.Left => TextAlignment.Left,
+            BoxTitlePosition.Right => TextAlignment.Right,
+            _ => TextAlignment.Center,
+        };
+        PreviewTitle.HorizontalAlignment = palette.TitlePosition switch
+        {
+            BoxTitlePosition.Left => HorizontalAlignment.Left,
+            BoxTitlePosition.Right => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center,
+        };
 
         // Tiles follow the resolved icon size (explicit value, or the live desktop size on Auto).
         double iconSize = ResolvedPreviewIconSize();
@@ -473,6 +550,40 @@ public partial class SettingsView : AppWindows.AppFluentWindow
         });
 
         return sp;
+    }
+
+    private void BackgroundImageBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var dlg = new OpenFileDialog
+        {
+            Title = Localization.Loc.Get("Section.Settings.DefaultBoxBackgroundImage"),
+            Filter = "Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|All files (*.*)|*.*",
+            Multiselect = false,
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            vm.DefaultBoxBackgroundImage = dlg.FileName;
+        }
+    }
+
+    private void BackgroundImageClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SettingsViewModel vm)
+        {
+            vm.DefaultBoxBackgroundImage = null;
+        }
+    }
+
+    private void PreviewBox_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (PreviewBackgroundLayer is null || e.NewSize.Width <= 0 || e.NewSize.Height <= 0)
+        {
+            return;
+        }
+
+        PreviewBackgroundLayer.Clip = new RectangleGeometry(
+            new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 8, 8);
     }
 
     private void ColorPicker_Click(object sender, RoutedEventArgs e)

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-07
+updated: 2026-12-24
 read-when: "Adding or changing a window, dialog, theme resource, web widget host, or the global exception UI"
 ---
 
@@ -21,6 +21,15 @@ read-when: "Adding or changing a window, dialog, theme resource, web widget host
   primary screen only.
 - Section cards that collapse belong in `Controls/CollapsibleGroupBox` (`HeaderContent` +
   `Content` body, `IsExpanded`, `BodyPadding`) — never hand-roll another chevron/header toggle.
+- The box context menu's per-box dialog (`Views/AppWindows/BoxSettingsWindow.xaml`) follows the
+  same contract: derives from `AppFluentWindow` (shared `TitleBar`, localizable title),
+  `Loc.ApplyTo(this)` for content-only flow direction, no RTL on the window/chrome. Its settings
+  scroll content reserves a right gutter (`SettingsHost` margin) so WPF-UI's scrollbar can never
+  overlap the group-box borders.
+- `SettingsView` pins `SectionPreview` in an `Auto` row above the `*` `ContentScroll` in the
+  right column, so the preview stays visible while sections scroll. `ContentScroll` starts at
+  `SectionAppearance`; scroll-spy excludes `SectionPreview`, and the Preview category only
+  flashes the pinned card instead of scrolling.
 - Reference WPF-UI resource dictionaries via `ui:ThemesDictionary` / `ui:ControlsDictionary`
   (`App.xaml` already does); legacy pack URIs (`/Wpf.Ui;component/...`) are obsolete.
 

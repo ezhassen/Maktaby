@@ -111,9 +111,13 @@ public sealed class MainViewModel : ViewModelBase
         return CreateBoxContainerAt(left + offset, top + offset);
     }
 
-    private ContainerViewModel RegisterContainer(BoxContainer boxContainer, double left, double top, double width = 240, double height = 200)
+    private ContainerViewModel RegisterContainer(BoxContainer boxContainer, double left, double top, double width = 240, double height = 200, BoxStyleSettings? style = null)
     {
         var container = _containers.CreateContainer(DesktopItemContainerType.BoxContainer, left, top, width, height, childContainer: boxContainer);
+        if (style is not null)
+        {
+            container.Style = style;
+        }
         var vm = MakeVm(container);
         Containers.Add(vm);
         return vm;
@@ -153,9 +157,13 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>Removes a container from both the UI collection and the backing store.
     /// DesktopItems boxes are preserved by moving their items into the default box; FolderPortal
     /// and other types are discarded with the container. The default-box container itself is
-    /// never removed via this path (BoxContainerWindow blocks it), so the target always exists.</summary>
+    /// never removed via this path (BoxContainerWindow blocks it), so the target always exists.
+    /// Any containers whose shared style points at this one are detached first and materialized
+    /// with a copy of the effective style so they keep their look.</summary>
     public void RemoveContainer(ContainerViewModel vm)
     {
+        DetachStyleDependents(vm);
+
         if (vm.BoxContainerVm != null)
         {
             foreach (var box in vm.BoxContainerVm.Tabs.Select(t => t.Model).ToList())
@@ -181,6 +189,177 @@ public sealed class MainViewModel : ViewModelBase
 
         _containers.RemoveContainer(vm.Id);
         Containers.Remove(vm);
+    }
+
+    // --- Per-box style inheritance (own overrides + optional parent chain) ---
+
+    private ContainerViewModel? FindBoxContainer(Guid id)
+        => Containers.FirstOrDefault(c => c.Id == id && c.Type == DesktopItemContainerType.BoxContainer);
+
+    /// <summary>
+    /// Direct inherited-from parent (null when unset or dangling/cycle). SharedStyleWith points to
+    /// one ancestor container; the effective style is merged down that chain.
+    /// </summary>
+    public ContainerViewModel? GetInheritedFrom(ContainerViewModel container)
+    {
+        if (container.Model.SharedStyleWith is not Guid link || link == container.Id)
+        {
+            return null;
+        }
+
+        var parent = FindBoxContainer(link);
+        if (parent is null)
+        {
+            return null;
+        }
+
+        // Corrupt snapshots can contain cycles; treat a link back into this container's own
+        // descendant chain as no parent so callers (and status labels) stay sane.
+        return IsInAncestorChain(container, parent) ? null : parent;
+    }
+
+    /// <summary>True when <paramref name="ancestor"/> appears in <paramref name="descendant"/>'s parent chain (safe against cycles/dangling).</summary>
+    public bool IsInAncestorChain(ContainerViewModel ancestor, ContainerViewModel descendant)
+    {
+        var targetId = ancestor.Id;
+        var visited = new HashSet<Guid>();
+        var current = descendant;
+        while (current is not null && visited.Add(current.Id))
+        {
+            if (current.Model.SharedStyleWith is not Guid link || link == current.Id)
+            {
+                return false;
+            }
+            if (link == targetId)
+            {
+                return true;
+            }
+
+            current = FindBoxContainer(link);
+        }
+
+        return false;
+    }
+
+    private List<BoxStyleSettings?> GetStyleChainRootToLeaf(ContainerViewModel container)
+    {
+        var leafToRoot = new List<BoxStyleSettings?>();
+        var visited = new HashSet<Guid>();
+        var current = container;
+        while (current is not null && visited.Add(current.Id))
+        {
+            leafToRoot.Add(current.Model.Style);
+            current = current.Model.SharedStyleWith is Guid link && link != current.Id
+                ? FindBoxContainer(link)
+                : null;
+        }
+
+        leafToRoot.Reverse();
+        return leafToRoot;
+    }
+
+    /// <summary>
+    /// Merged effective style (root ancestor first, child non-null values override parent values,
+    /// null/whitespace inherits; null = all app defaults). Always a fresh clone-safe instance.
+    /// </summary>
+    public BoxStyleSettings? GetEffectiveStyle(ContainerViewModel container)
+        => BoxStyleSettings.Merge(GetStyleChainRootToLeaf(container));
+
+    /// <summary>Effective style from the inherited-from parent only (excludes this container's own overrides), or null when no parent.</summary>
+    public BoxStyleSettings? GetInheritedStyle(ContainerViewModel container)
+    {
+        var parent = GetInheritedFrom(container);
+        return parent is null ? null : GetEffectiveStyle(parent);
+    }
+
+    /// <summary>Replaces this container's own override style only. Empty styles are stored as null; parents are never touched.</summary>
+    public void SetStyleFor(ContainerViewModel container, BoxStyleSettings? style)
+    {
+        container.Model.Style = style is null || style.IsEmpty ? null : style.Clone();
+    }
+
+    /// <summary>Points <paramref name="target"/> at <paramref name="source"/> as its inherited-from parent; target's own overrides are kept.</summary>
+    public void ShareStyleWith(ContainerViewModel target, ContainerViewModel source)
+    {
+        if (ReferenceEquals(target, source))
+        {
+            return;
+        }
+
+        // Reject a link that would close a cycle: source's ancestor chain must not contain target.
+        if (IsInAncestorChain(target, source))
+        {
+            return;
+        }
+
+        target.Model.SharedStyleWith = source.Id;
+    }
+
+    /// <summary>Selecting "Default": clears the inherited-from parent (keeps this container's own overrides).</summary>
+    public void ClearInheritance(ContainerViewModel container)
+        => container.Model.SharedStyleWith = null;
+
+    /// <summary>Makes <paramref name="target"/> independent and gives it a deep copy of <paramref name="source"/>'s effective style.</summary>
+    public void CopyStyleFrom(ContainerViewModel target, ContainerViewModel source)
+    {
+        if (ReferenceEquals(target, source))
+        {
+            return;
+        }
+
+        var effective = GetEffectiveStyle(source);
+        target.Model.Style = effective?.Clone();
+        target.Model.SharedStyleWith = null;
+    }
+
+    /// <summary>Repaints every open box window (App.ApplyBoxAppearance resolves each one's effective chain).</summary>
+    public void RepaintStyleGroup(ContainerViewModel container)
+    {
+        try
+        {
+            if (System.Windows.Application.Current is not null)
+            {
+                App.ApplyBoxAppearance();
+            }
+        }
+        catch
+        {
+            // Best effort: a repaint failure must never break style edits.
+        }
+    }
+
+    /// <summary>
+    /// Detaches every container whose ancestor chain contains <paramref name="removed"/> BEFORE it is
+    /// deleted: each dependent gets a clone of its merged effective style as its own style and loses
+    /// the parent link, so it keeps looking the same independently.
+    /// </summary>
+    private void DetachStyleDependents(ContainerViewModel removed)
+    {
+        if (Containers.Count <= 1)
+        {
+            return;
+        }
+
+        // Compute every dependent's effective style BEFORE mutating any container.
+        var dependents = new List<(ContainerViewModel Container, BoxStyleSettings? Effective)>();
+        foreach (var other in Containers.ToList())
+        {
+            if (ReferenceEquals(other, removed) || other.Model.SharedStyleWith is null)
+            {
+                continue;
+            }
+
+            if (IsInAncestorChain(removed, other))
+            {
+                dependents.Add((other, GetEffectiveStyle(other)));
+            }
+        }
+
+        foreach (var (other, effective) in dependents)
+        {
+            other.Model.Style = effective?.Clone();
+            other.Model.SharedStyleWith = null;
+        }
     }
 
     private void MoveDesktopItemsToDefault(Box doomed)
@@ -295,10 +474,16 @@ public sealed class MainViewModel : ViewModelBase
             return;
         }
 
+        // Capture the source's effective style (custom or shared) before any source container
+        // teardown; the new container starts as an independent deep copy of the same look.
+        var inheritedStyle = GetEffectiveStyle(source)?.Clone();
+
         sourceVm.RemoveTab(idx, allowDefault: true);
 
         var childContainer = new BoxContainer { Boxes = { box }, SelectedIndex = 0 };
         var container = _containers.CreateContainer(DesktopItemContainerType.BoxContainer, left, top, 240, 200, childContainer: childContainer);
+        container.Style = inheritedStyle;
+        container.SharedStyleWith = null;
         var vm = new ContainerViewModel(container, _icons, _boxService);
         Containers.Add(vm);
 
@@ -349,6 +534,7 @@ public sealed class MainViewModel : ViewModelBase
         var movedModels = source.BoxContainerVm.Tabs.Select(t => t.Model).ToList();
         int sourceSelectedIndex = source.BoxContainerVm.SelectedIndex;
         int targetSelectedIndex = target.BoxContainerVm.SelectedIndex;
+        var sourceStyle = GetEffectiveStyle(source)?.Clone();
         foreach (var model in movedModels.ToList())
         {
             var sourceTabs = source.BoxContainerVm.Tabs;
@@ -383,7 +569,7 @@ public sealed class MainViewModel : ViewModelBase
             }
 
             // Recreate the source container at its original bounds and re-insert the boxes.
-            var newVm = RegisterContainer(new BoxContainer(), sourceBounds.X, sourceBounds.Y, sourceBounds.Width, sourceBounds.Height);
+            var newVm = RegisterContainer(new BoxContainer(), sourceBounds.X, sourceBounds.Y, sourceBounds.Width, sourceBounds.Height, sourceStyle?.Clone());
             foreach (var model in movedModels)
             {
                 newVm.BoxContainerVm?.InsertBox(model);

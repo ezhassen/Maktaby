@@ -484,5 +484,68 @@
   <unit id="NativeEditor.TrustBody"><segment><source>Widget '{0}' was saved. Trust it now? A trusted widget may be previewed and placed, and it runs with your full user privileges.</source><target>Widget '{0}' was saved. Trust it now? A trusted widget may be previewed and placed, and it runs with your full user privileges.</target></segment></unit>
   <unit id="NativeEditor.Trust"><segment><source>Trust</source><target>Trust</target></segment></unit>
   <unit id="WidgetsList.NewNativeWidget"><segment><source>New native widget</source><target>New native widget</target></segment></unit>
+
+  <!-- ===== Per-box settings (Box Settings dialog, container styling) ===== -->
+  <unit id="Box.MenuBoxSettings"><segment><source>Box settings…</source><target>Box settings…</target></segment></unit>
+  <unit id="Box.MenuBoxSettingsTooltip"><segment><source>Per-box appearance overrides and style sharing</source><target>Per-box appearance overrides and style sharing</target></segment></unit>
+  <unit id="Box.MenuTitlePosition"><segment><source>Title position</source><target>Title position</target></segment></unit>
+  <unit id="Box.MenuTitlePositionDefault"><segment><source>Default</source><target>Default</target></segment></unit>
+  <unit id="Box.MenuTitlePositionLeft"><segment><source>Left</source><target>Left</target></segment></unit>
+  <unit id="Box.MenuTitlePositionCenter"><segment><source>Center</source><target>Center</target></segment></unit>
+  <unit id="Box.MenuTitlePositionRight"><segment><source>Right</source><target>Right</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxTitlePosition"><segment><source>Default box title position</source><target>Default box title position</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxTitlePositionHint"><segment><source>Where box titles sit in the header (per-box override in Box settings).</source><target>Where box titles sit in the header (per-box override in Box settings).</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBlurRadius"><segment><source>Default background blur</source><target>Default background blur</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBlurRadiusHint"><segment><source>Gaussian blur for the box background image or a generated frosted backdrop when no image is set (0 = off). Per-box override in Box settings.</source><target>Gaussian blur for the box background image or a generated frosted backdrop when no image is set (0 = off). Per-box override in Box settings.</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackdropDim"><segment><source>Default background dim</source><target>Default background dim</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackdropDimHint"><segment><source>Darkens the box window background and image, 0..1 (0 = off).</source><target>Darkens the box window background and image, 0..1 (0 = off).</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackgroundImage"><segment><source>Default box background image</source><target>Default box background image</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackgroundImageHint"><segment><source>Image shown behind box content, fitted and clipped to the rounded corners. Per-box override in Box settings.</source><target>Image shown behind box content, fitted and clipped to the rounded corners. Per-box override in Box settings.</target></segment></unit>
+  <unit id="BoxSettings.Title"><segment><source>Box settings</source><target>Box settings</target></segment></unit>
+  <unit id="BoxSettings.Hint"><segment><source>Own values override inherited ones; Default inherits. Preview is live — Save keeps changes, Cancel reverts.</source><target>Own values override inherited ones; Default inherits. Preview is live — Save keeps changes, Cancel reverts.</target></segment></unit>
+  <unit id="BoxSettings.SectionLayout"><segment><source>Title and layout</source><target>Title and layout</target></segment></unit>
+  <unit id="BoxSettings.SectionColors"><segment><source>Theme and colors</source><target>Theme and colors</target></segment></unit>
+  <unit id="BoxSettings.SectionEffects"><segment><source>Background image and effects</source><target>Background image and effects</target></segment></unit>
+  <unit id="BoxSettings.SectionLink"><segment><source>Inherited from style</source><target>Inherited from style</target></segment></unit>
+  <unit id="BoxSettings.TitlePosition"><segment><source>Title position</source><target>Title position</target></segment></unit>
+  <unit id="BoxSettings.TitlePositionHint"><segment><source>Where the box title sits in the header.</source><target>Where the box title sits in the header.</target></segment></unit>
+  <unit id="BoxSettings.Default"><segment><source>Default</source><target>Default</target></segment></unit>
+  <unit id="BoxSettings.Left"><segment><source>Left</source><target>Left</target></segment></unit>
+  <unit id="BoxSettings.Center"><segment><source>Center</source><target>Center</target></segment></unit>
+  <unit id="BoxSettings.Right"><segment><source>Right</source><target>Right</target></segment></unit>
+  <unit id="BoxSettings.Theme"><segment><source>Theme</source><target>Theme</target></segment></unit>
+  <unit id="BoxSettings.Dark"><segment><source>Dark</source><target>Dark</target></segment></unit>
+  <unit id="BoxSettings.Light"><segment><source>Light</source><target>Light</target></segment></unit>
+  <unit id="BoxSettings.BackColor"><segment><source>Background color</source><target>Background color</target></segment></unit>
+  <unit id="BoxSettings.ForeColor"><segment><source>Text color</source><target>Text color</target></segment></unit>
+  <unit id="BoxSettings.BorderColor"><segment><source>Border color</source><target>Border color</target></segment></unit>
+  <unit id="BoxSettings.TitleBarBackColor"><segment><source>Title bar background</source><target>Title bar background</target></segment></unit>
+  <unit id="BoxSettings.TitleBarForeColor"><segment><source>Title bar text / icons</source><target>Title bar text / icons</target></segment></unit>
+  <unit id="BoxSettings.BorderThickness"><segment><source>Border thickness</source><target>Border thickness</target></segment></unit>
+  <unit id="BoxSettings.TitleBarSameAsBox"><segment><source>Title bar uses box colors</source><target>Title bar uses box colors</target></segment></unit>
+  <unit id="BoxSettings.Yes"><segment><source>Yes</source><target>Yes</target></segment></unit>
+  <unit id="BoxSettings.No"><segment><source>No</source><target>No</target></segment></unit>
+  <unit id="BoxSettings.Transparency"><segment><source>Transparency</source><target>Transparency</target></segment></unit>
+  <unit id="BoxSettings.TransparencyHint"><segment><source>0 = opaque .. 1 = transparent.</source><target>0 = opaque .. 1 = transparent.</target></segment></unit>
+  <unit id="BoxSettings.BlurRadius"><segment><source>Blur (image / generated backdrop)</source><target>Blur (image / generated backdrop)</target></segment></unit>
+  <unit id="BoxSettings.BackdropDim"><segment><source>Dim (window + image)</source><target>Dim (window + image)</target></segment></unit>
+  <unit id="BoxSettings.BackgroundImage"><segment><source>Background image</source><target>Background image</target></segment></unit>
+  <unit id="BoxSettings.BackgroundImageHint"><segment><source>Fits the box (UniformToFill), clipped to the rounded corners. Empty = no image.</source><target>Fits the box (UniformToFill), clipped to the rounded corners. Empty = no image.</target></segment></unit>
+  <unit id="BoxSettings.Browse"><segment><source>Browse…</source><target>Browse…</target></segment></unit>
+  <unit id="BoxSettings.Clear"><segment><source>Clear</source><target>Clear</target></segment></unit>
+  <unit id="BoxSettings.Reset"><segment><source>Reset to default</source><target>Reset to default</target></segment></unit>
+  <unit id="BoxSettings.ResetAll"><segment><source>Reset all</source><target>Reset all</target></segment></unit>
+  <unit id="BoxSettings.ShareHint"><segment><source>Share inherits from the source box; Copy takes an independent copy; Reset style clears this box's overrides.</source><target>Share inherits from the source box; Copy takes an independent copy; Reset style clears this box's overrides.</target></segment></unit>
+  <unit id="BoxSettings.ShareSource"><segment><source>Source box</source><target>Source box</target></segment></unit>
+  <unit id="BoxSettings.ShareModeShare"><segment><source>Share same values (stay in sync)</source><target>Share same values (stay in sync)</target></segment></unit>
+  <unit id="BoxSettings.ShareModeCopy"><segment><source>Copy values (independent copy)</source><target>Copy values (independent copy)</target></segment></unit>
+  <unit id="BoxSettings.ApplySource"><segment><source>Apply</source><target>Apply</target></segment></unit>
+  <unit id="BoxSettings.StopSharing"><segment><source>Stop sharing</source><target>Stop sharing</target></segment></unit>
+  <unit id="BoxSettings.SharedWith"><segment><source>Inherited style from: {0}</source><target>Inherited style from: {0}</target></segment></unit>
+  <unit id="BoxSettings.ShareStatusIndependent"><segment><source>Using app default style (no inherited box)</source><target>Using app default style (no inherited box)</target></segment></unit>
+  <unit id="BoxSettings.ResetStyle"><segment><source>Reset style</source><target>Reset style</target></segment></unit>
+  <unit id="BoxSettings.ResetStyleHint"><segment><source>Clear this box's overrides to use inherited/default values</source><target>Clear this box's overrides to use inherited/default values</target></segment></unit>
+  <unit id="BoxSettings.Inherited"><segment><source>Inherited</source><target>Inherited</target></segment></unit>
+  <unit id="BoxSettings.WindowTitle"><segment><source>Box settings — {0}</source><target>Box settings — {0}</target></segment></unit>
   </file>
 </xliff>

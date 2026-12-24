@@ -99,6 +99,10 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
     // Box theme: "App" inherits the app theme (stored as null); otherwise an explicit dark/light override.
     public IReadOnlyList<string> BoxThemeOptions { get; } = new[] { "App", "Dark", "Light" };
 
+    // Horizontal placement of a box title in its header.
+    public IReadOnlyList<BoxTitlePosition> BoxTitlePositionOptions { get; } =
+        new[] { BoxTitlePosition.Left, BoxTitlePosition.Center, BoxTitlePosition.Right };
+
     // CSS Widgets theme: "App" follows app theme, otherwise Dark/Light override for switchable widgets (null = App)
     public IReadOnlyList<string> WebWidgetThemeOptions { get; } = new[] { "App", "Dark", "Light" };
 
@@ -400,6 +404,34 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         set => SetField(ref _defaultBoxTitleBarColorsSameAsBox, value);
     }
 
+    private BoxTitlePosition _defaultBoxTitlePosition = BoxTitlePosition.Center;
+    public BoxTitlePosition DefaultBoxTitlePosition
+    {
+        get => _defaultBoxTitlePosition;
+        set => SetField(ref _defaultBoxTitlePosition, value);
+    }
+
+    private double _defaultBoxBlurRadius = 8;
+    public double DefaultBoxBlurRadius
+    {
+        get => _defaultBoxBlurRadius;
+        set => SetField(ref _defaultBoxBlurRadius, value);
+    }
+
+    private double _defaultBoxBackdropDim = 0;
+    public double DefaultBoxBackdropDim
+    {
+        get => _defaultBoxBackdropDim;
+        set => SetField(ref _defaultBoxBackdropDim, value);
+    }
+
+    private string? _defaultBoxBackgroundImage;
+    public string? DefaultBoxBackgroundImage
+    {
+        get => _defaultBoxBackgroundImage;
+        set => SetField(ref _defaultBoxBackgroundImage, value);
+    }
+
     /// <summary>Null = follow the desktop's current icon size (shown as "Auto" in the slider readout).</summary>
     private int? _defaultBoxIconSize;
     public int? DefaultBoxIconSize
@@ -485,6 +517,10 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         DefaultBoxTitleBarForeColor = s.DefaultBoxTitleBarForeColor;
         DefaultBoxBorderThickness = s.DefaultBoxBorderThickness;
         DefaultBoxTitleBarColorsSameAsBox = s.DefaultBoxTitleBarColorsSameAsBox;
+        DefaultBoxTitlePosition = s.DefaultBoxTitlePosition;
+        DefaultBoxBlurRadius = s.DefaultBoxBlurRadius;
+        DefaultBoxBackdropDim = s.DefaultBoxBackdropDim;
+        DefaultBoxBackgroundImage = s.DefaultBoxBackgroundImage;
         DefaultBoxIconSize = s.DefaultBoxIconSize;
         LiveWallpaperPreloadMaxMB = s.LiveWallpaperPreloadMaxMB;
 
@@ -689,6 +725,10 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         DefaultBoxTitleBarForeColor = _defaultBoxTitleBarForeColor,
         DefaultBoxBorderThickness = _defaultBoxBorderThickness,
         DefaultBoxTitleBarColorsSameAsBox = _defaultBoxTitleBarColorsSameAsBox,
+        DefaultBoxTitlePosition = _defaultBoxTitlePosition,
+        DefaultBoxBlurRadius = _defaultBoxBlurRadius,
+        DefaultBoxBackdropDim = _defaultBoxBackdropDim,
+        DefaultBoxBackgroundImage = string.IsNullOrWhiteSpace(_defaultBoxBackgroundImage) ? null : _defaultBoxBackgroundImage.Trim(),
         DefaultBoxIconSize = _defaultBoxIconSize,
         UpdateChannel = _updateChannelOption,
         CheckForUpdatesOnStartup = _checkForUpdatesOnStartup,
@@ -710,6 +750,10 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         s.DefaultBoxTitleBarForeColor = _defaultBoxTitleBarForeColor;
         s.DefaultBoxBorderThickness = _defaultBoxBorderThickness;
         s.DefaultBoxTitleBarColorsSameAsBox = _defaultBoxTitleBarColorsSameAsBox;
+        s.DefaultBoxTitlePosition = _defaultBoxTitlePosition;
+        s.DefaultBoxBlurRadius = System.Math.Clamp(_defaultBoxBlurRadius, 0, 64);
+        s.DefaultBoxBackdropDim = System.Math.Clamp(_defaultBoxBackdropDim, 0, 1);
+        s.DefaultBoxBackgroundImage = string.IsNullOrWhiteSpace(_defaultBoxBackgroundImage) ? null : _defaultBoxBackgroundImage.Trim();
         s.DefaultBoxIconSize = _defaultBoxIconSize;
         s.LiveWallpaperPreloadMaxMB = System.Math.Clamp(_liveWallpaperPreloadMaxMB, 0, 1024);
         _liveWallpaperPreloadMaxMB = s.LiveWallpaperPreloadMaxMB;

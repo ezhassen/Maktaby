@@ -20,6 +20,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 
 namespace Maktaby.Views.Containers;
 
@@ -59,6 +60,21 @@ public partial class BoxContainerWindow : WidgetWindow
     // explicit user choice (_vm.RollDirection) or snap-based detection when _vm.RollDirection is null.
     private RollDirection _effectiveDir = RollDirection.Top;
     private DateTime? _lastTitleClick;
+
+    // Resolved box title placement (per-box override or app default).
+    private BoxTitlePosition _titlePosition = BoxTitlePosition.Center;
+
+    // Active roll transition (CompositionTarget.Rendering driven, no window-property storyboard).
+    private RollAnimation? _rollAnim;
+    private const double RollAnimationDurationMs = 160d;
+
+    private sealed class RollAnimation
+    {
+        public RectD From;
+        public RectD To;
+        public long StartTimestamp;
+        public EventHandler Handler = null!;
+    }
 
     // Thickness of the TitleBar strip (unrotated header height). Captured once; for Left/Right rolls the
     // header is rotated and fills the full window height, so its measured height can no longer be used.
@@ -163,7 +179,7 @@ public partial class BoxContainerWindow : WidgetWindow
         // Hidden windows (Temp Hide All, tray hide) miss nothing visually: suspend the folder
         // watcher while invisible; re-showing refreshes through ManageFolderWatcher if events
         // were missed. Self-subscription dies with the window — no detach needed.
-        IsVisibleChanged += (_, _) => ManageFolderWatcher();
+        IsVisibleChanged += OnIsVisibleChanged;
         // Keep chrome pinned while the menu is open: opening it moves both the mouse and the
         // keyboard focus out of the window, which would otherwise hide the chrome underneath it.
         BoxMenu.Opened += (_, _) => UpdateChrome();
@@ -191,6 +207,12 @@ public partial class BoxContainerWindow : WidgetWindow
         MenuSetRollDirLeft.IsChecked = _vm.RollDirection == RollDirection.Left;
         MenuSetRollDirRight.IsChecked = _vm.RollDirection == RollDirection.Right;
         MenuSetRollDirBottom.IsChecked = _vm.RollDirection == RollDirection.Bottom;
+
+        var titlePosition = _host.GetEffectiveStyle(_vm)?.TitlePosition;
+        MenuTitlePosDefault.IsChecked = titlePosition is null;
+        MenuTitlePosLeft.IsChecked = titlePosition == BoxTitlePosition.Left;
+        MenuTitlePosCenter.IsChecked = titlePosition == BoxTitlePosition.Center;
+        MenuTitlePosRight.IsChecked = titlePosition == BoxTitlePosition.Right;
 
         if (_vm.ActiveBox != null)
         {
@@ -369,6 +391,7 @@ public partial class BoxContainerWindow : WidgetWindow
 
         BoxContent?.UpdateChrome(show);
         FolderPortalContent?.UpdateChrome(show);
+        ApplyTitlePosition();
         //SyncIconSizeChecks();
     }
 
@@ -792,8 +815,18 @@ public partial class BoxContainerWindow : WidgetWindow
         try { FolderPortalContent?.ClearSelectionOnDeactivate(); } catch { }
     }
 
+    private void OnIsVisibleChanged(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible)
+        {
+            CancelRollAnimation(snap: true);
+        }
+        ManageFolderWatcher();
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        CancelRollAnimation(snap: false);
         _mouseMonitor.MouseButtonDown -= OnGlobalMouseDown;
         _vm.PropertyChanged -= OnContainerPropertyChanged;
         if (_subscribedTabsVm != null)
@@ -837,6 +870,7 @@ public partial class BoxContainerWindow : WidgetWindow
     public override void Suspend()
     {
         if (!IsVisible) return;
+        CancelRollAnimation(snap: true);
         try
         {
             if (_layerHwnd != IntPtr.Zero) Win32Apis.AllowHide(_layerHwnd);
@@ -883,22 +917,226 @@ public partial class BoxContainerWindow : WidgetWindow
     internal void ApplyAppearance()
     {
         var settings = App.Services.GetRequiredService<ISettingsService>().UserSettings;
-        var palette = BoxAppearance.Resolve(settings, _vm.Transparency);
+        var style = _host.GetEffectiveStyle(_vm);
+        var palette = BoxAppearance.Resolve(settings, style, _vm.Transparency);
+
+        // Window-scoped overrides so every DynamicResource consumer inside THIS box (items, folder
+        // portal, tabs) follows the per-box palette instead of the app-wide default. BoxBackground
+        // stays transparent: RootBorder paints the fill and BackgroundLayer carries the dim overlay
+        // (and image) behind content, so content surfaces must never cover that layer.
+        Resources["BoxBackground"] = Brushes.Transparent;
+        Resources["BoxForeground"] = palette.Fore;
+        Resources["BoxBorder"] = palette.Border;
+        Resources["BoxHeaderBackground"] = palette.HeaderBack;
+        Resources["BoxHeaderForeground"] = palette.HeaderFore;
+        Resources["BoxHoverBackground"] = palette.Hover;
+        Resources["BoxBorderThickness"] = palette.Thickness;
 
         RootBorder.Background = palette.Back;
         RootBorder.BorderBrush = palette.Border;
         RootBorder.BorderThickness = palette.Thickness;
         HeaderBorder.Background = palette.HeaderBack;
         TitleText.Foreground = palette.HeaderFore;
+        TitleFolderIcon.Foreground = palette.HeaderFore;
+        TitleEdit.Foreground = palette.HeaderFore;
+        TitleEdit.CaretBrush = palette.HeaderFore;
+        FilterBox.Foreground = palette.HeaderFore;
+        FilterBox.CaretBrush = palette.HeaderFore;
         MenuButton.Foreground = palette.HeaderFore;
+        MenuIcon.Foreground = palette.HeaderFore;
+        SearchButton.Foreground = palette.HeaderFore;
+        SearchIcon.Foreground = palette.HeaderFore;
+        UndoButton.Foreground = palette.HeaderFore;
+        UndoIcon.Foreground = palette.HeaderFore;
         RollButton.Foreground = palette.HeaderFore;
+        RollIcon.Foreground = palette.HeaderFore;
         LockButton.Foreground = palette.HeaderFore;
+        LockIcon.Foreground = palette.HeaderFore;
         //TabStrip.Background = palette.TabBack;
         TabStrip.BorderBrush = palette.HeaderBorder;
+
+        _titlePosition = palette.TitlePosition;
+        ApplyTitlePosition();
+        ApplyBackgroundLayer(palette);
+        ApplyBackgroundClip(BackgroundLayer.RenderSize);
 
         // Re-resolve per-box/default icon size (user may have changed DefaultBoxIconSize).
         BoxContent?.RefreshIconSize();
         FolderPortalContent?.RefreshIconSize();
+    }
+
+    /// <summary>Applies the resolved background image, WPF image blur and window dim overlay behind box content.</summary>
+    private void ApplyBackgroundLayer(BoxPalette palette)
+    {
+        // Keep the layer available for both image and dim; with neither (image null, dim 0) it
+        // contributes no pixels so the layered window's per-pixel alpha stays transparent.
+        BackgroundLayer.Visibility = Visibility.Visible;
+        BackgroundLayer.Opacity = 1;
+
+        var image = BoxBackgroundImageCache.Get(palette.BackgroundImage);
+        if (image is null && palette.BlurRadius > 0)
+        {
+            // No real background image but blur is enabled: show a generated frosted backdrop
+            // derived from the resolved box fill/fore colors so the blur radius has a visible
+            // effect. Still tied to the fill alpha below, so per-pixel transparency is preserved.
+            Color fill = (palette.Back as SolidColorBrush)?.Color ?? Colors.Black;
+            Color fore = (palette.Fore as SolidColorBrush)?.Color ?? Colors.White;
+            image = BoxSyntheticBackdrop.Get(fill, fore);
+        }
+
+        if (image is null)
+        {
+            BackgroundImage.Source = null;
+            BackgroundImage.Effect = null;
+            BackgroundImage.Margin = new Thickness(0);
+            BackgroundImage.Opacity = 1;
+        }
+        else
+        {
+            BackgroundImage.Source = image;
+            // Respect the box's fill transparency for the image itself; dim keeps its own resolved opacity.
+            BackgroundImage.Opacity = palette.Back.Opacity;
+
+            if (palette.BlurRadius > 0)
+            {
+                double radius = palette.BlurRadius;
+                BackgroundImage.Effect = new BlurEffect
+                {
+                    Radius = radius,
+                    KernelType = KernelType.Gaussian,
+                    RenderingBias = RenderingBias.Performance,
+                };
+                // Overscan so the blurred edge falls outside the clipped layer instead of ringing inward.
+                double overscan = 4 + radius * 2;
+                BackgroundImage.Margin = new Thickness(-overscan);
+            }
+            else
+            {
+                BackgroundImage.Effect = null;
+                BackgroundImage.Margin = new Thickness(0);
+            }
+        }
+
+        // Window-background dim: works with or without an image; 0 collapses the overlay entirely
+        // so no opaque/dim pixels are contributed to the layered window.
+        BackdropDimLayer.Background = Brushes.Black;
+        BackdropDimLayer.Opacity = palette.BackdropDim;
+        BackdropDimLayer.Visibility = palette.BackdropDim > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BackgroundLayer_SizeChanged(object sender, SizeChangedEventArgs e)
+        => ApplyBackgroundClip(e.NewSize);
+
+    private void ApplyBackgroundClip(Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0)
+        {
+            BackgroundLayer.Clip = null;
+            return;
+        }
+
+        double radius = Math.Max(0, RootBorder.CornerRadius.TopLeft - RootBorder.BorderThickness.Left);
+        BackgroundLayer.Clip = new RectangleGeometry(new Rect(0, 0, size.Width, size.Height), radius, radius);
+    }
+
+    /// <summary>Positions and aligns the title / rename box according to <see cref="_titlePosition"/>.</summary>
+    private void ApplyTitlePosition()
+    {
+        if (TitleLayer is null || TitleText is null || TitleEdit is null)
+        {
+            return;
+        }
+
+        double leftInset = 2;
+        double rightInset = 2;
+
+        // Each side contributes only while its own control is visible: chrome-hidden boxes can
+        // still show Undo (bound to HasUndo), so right-side controls must not depend on the
+        // chrome button's visibility.
+        leftInset += ButtonExtent(MenuButton, 28) + ButtonExtent(SearchButton, 24);
+        if (FilterBorder?.Visibility == Visibility.Visible)
+        {
+            leftInset += Math.Max(FilterBorder.ActualWidth, 120) + 4;
+        }
+
+        rightInset += ButtonExtent(UndoButton, 28)
+            + ButtonExtent(LockButton, 28)
+            + ButtonExtent(RollButton, 28);
+
+        switch (_titlePosition)
+        {
+            case BoxTitlePosition.Left:
+                TitleLayer.HorizontalAlignment = HorizontalAlignment.Left;
+                TitleLayer.Margin = new Thickness(leftInset, 0, 0, 0);
+                TitleText.TextAlignment = TextAlignment.Left;
+                TitleEdit.HorizontalAlignment = HorizontalAlignment.Left;
+                TitleEdit.TextAlignment = TextAlignment.Left;
+                TitleEdit.Margin = new Thickness(leftInset, 0, 0, 0);
+                break;
+            case BoxTitlePosition.Right:
+                TitleLayer.HorizontalAlignment = HorizontalAlignment.Right;
+                TitleLayer.Margin = new Thickness(0, 0, rightInset, 0);
+                TitleText.TextAlignment = TextAlignment.Right;
+                TitleEdit.HorizontalAlignment = HorizontalAlignment.Right;
+                TitleEdit.TextAlignment = TextAlignment.Right;
+                TitleEdit.Margin = new Thickness(0, 0, rightInset, 0);
+                break;
+            default:
+                TitleLayer.HorizontalAlignment = HorizontalAlignment.Center;
+                TitleLayer.Margin = new Thickness(0);
+                TitleText.TextAlignment = TextAlignment.Center;
+                TitleEdit.HorizontalAlignment = HorizontalAlignment.Center;
+                TitleEdit.TextAlignment = TextAlignment.Center;
+                TitleEdit.Margin = new Thickness(0);
+                break;
+        }
+    }
+
+    private static double ButtonExtent(FrameworkElement element, double fallbackWidth)
+    {
+        if (element is null || element.Visibility != Visibility.Visible)
+        {
+            return 0;
+        }
+
+        double width = element.ActualWidth > 0 ? element.ActualWidth : fallbackWidth;
+        return width + element.Margin.Left + element.Margin.Right;
+    }
+
+    private void MenuBoxSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Views.AppWindows.BoxSettingsWindow(_vm, _host, _save)
+            {
+                Owner = this,
+            };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Warning(ex, "Could not open Box settings dialog");
+        }
+    }
+
+    private void MenuSetTitlePosition_Click(object sender, RoutedEventArgs e)
+    {
+        var tag = (sender as FrameworkElement)?.Tag as string;
+        BoxTitlePosition? position = tag switch
+        {
+            "Left" => BoxTitlePosition.Left,
+            "Center" => BoxTitlePosition.Center,
+            "Right" => BoxTitlePosition.Right,
+            _ => null,
+        };
+
+        // Writes THIS container's own overrides only; an inherited parent style is never mutated.
+        var own = _vm.Model.Style?.Clone() ?? new BoxStyleSettings();
+        own.TitlePosition = position;
+        _host.SetStyleFor(_vm, own);
+
+        App.ApplyBoxAppearance();
+        _save();
     }
 
     private BoxViewModel? _watchedBox;
@@ -1249,7 +1487,7 @@ public partial class BoxContainerWindow : WidgetWindow
     {
         // Lock only blocks window move/resize — rolling is still allowed.
         _vm.IsRolled = !_vm.IsRolled;
-        ApplyRoll();
+        ApplyRoll(animate: true);
         _save();
     }
 
@@ -1303,7 +1541,7 @@ public partial class BoxContainerWindow : WidgetWindow
 
         if (_vm.IsRolled)
         {
-            ApplyRoll();
+            ApplyRoll(animate: true);
             _save();
         }
     }
@@ -1340,7 +1578,39 @@ public partial class BoxContainerWindow : WidgetWindow
     }
 
     /// <summary>Applies the current roll state and direction to the window geometry, chrome and TitleBar orientation.</summary>
-    private void ApplyRoll()
+    private void ApplyRoll(bool animate = false)
+    {
+        // An animation still in flight is completed first so a new transition starts from a known
+        // rect (and any non-user apply snaps straight to the final state).
+        if (_rollAnim is { } running)
+        {
+            var target = running.To;
+            StopRollAnimationHandler();
+            try
+            {
+                Left = target.X;
+                Top = target.Y;
+                Width = target.Width;
+                Height = target.Height;
+            }
+            catch { }
+        }
+
+        if (animate && CanAnimateRoll())
+        {
+            var from = RectD.FromXYWH(Left, Top, Width, Height);
+            var to = GetDisplayedRect();
+            if (!RectsClose(from, to))
+            {
+                StartRollAnimation(from, to);
+                return;
+            }
+        }
+
+        ApplyRollFinal();
+    }
+
+    private void ApplyRollFinal()
     {
         // Capture the unrotated header thickness. Once rolled Left/Right the header is rotated and spans
         // the full window height, so its measured height can no longer stand in for the strip thickness.
@@ -1355,6 +1625,10 @@ public partial class BoxContainerWindow : WidgetWindow
                 _headerThickness = Math.Max(_headerThickness, HeaderBorder.DesiredSize.Height);
             }
         }
+
+        // Animations temporarily relax Max/Min; restore the unrestricted maximum for both states.
+        MaxWidth = double.PositiveInfinity;
+        MaxHeight = double.PositiveInfinity;
 
         if (!_vm.IsRolled)
         {
@@ -1392,8 +1666,170 @@ public partial class BoxContainerWindow : WidgetWindow
         Height = rect.Height;
 
         ApplyTitleOrientation(_effectiveDir);
+        UpdateChrome();
         UpdateRollIcon();
         ManageFolderWatcher();
+    }
+
+    private static bool RectsClose(RectD a, RectD b)
+        => Math.Abs(a.X - b.X) < 0.5 && Math.Abs(a.Y - b.Y) < 0.5
+        && Math.Abs(a.Width - b.Width) < 0.5 && Math.Abs(a.Height - b.Height) < 0.5;
+
+    private bool CanAnimateRoll()
+    {
+        try
+        {
+            if (!IsLoaded || !IsVisible || WindowState != WindowState.Normal || IsClosing || IsClosed)
+            {
+                return false;
+            }
+            if (_drag.IsDragging || WindowDragController.IsTitleDragging || IsAnyDragging())
+            {
+                return false;
+            }
+            if (new WindowInteropHelper(this).Handle == IntPtr.Zero)
+            {
+                return false;
+            }
+            if (!SystemParameters.ClientAreaAnimation || !SystemParameters.UIEffects)
+            {
+                return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void StartRollAnimation(RectD from, RectD to)
+    {
+        // Relax or disable size coercion BEFORE any intermediate frame is applied so WPF never
+        // clamps the window back to MinWidth/MinHeight mid-flight.
+        ResizeMode = ResizeMode.NoResize;
+        MinWidth = 0;
+        MinHeight = 0;
+        MaxWidth = double.PositiveInfinity;
+        MaxHeight = double.PositiveInfinity;
+
+        // Keep the body visible while the window shrinks/grows so it is clipped naturally by the
+        // window instead of blanking out mid-transition; the final pass collapses/reveals it.
+        BodyContent.Visibility = Visibility.Visible;
+        if (_vm.IsRolled)
+        {
+            // Rolling in: collapse the tab strip up front so the shrinking window clips only the
+            // header, not a briefly squeezed strip. It remains collapsed in the rolled final state.
+            TabStrip.Visibility = Visibility.Collapsed;
+            try { ManageFolderWatcher(); } catch { }
+        }
+
+        // Horizontal rolls need the header rotated for the whole transition.
+        ApplyTitleOrientation(_vm.IsRolled ? _effectiveDir : RollDirection.Top);
+        UpdateRollIcon();
+
+        var anim = new RollAnimation
+        {
+            From = from,
+            To = to,
+            StartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
+        };
+        anim.Handler = OnRollAnimationFrame;
+        _rollAnim = anim;
+        CompositionTarget.Rendering += anim.Handler;
+    }
+
+    private void OnRollAnimationFrame(object? sender, EventArgs e)
+    {
+        var anim = _rollAnim;
+        if (anim is null)
+        {
+            return;
+        }
+
+        double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - anim.StartTimestamp)
+            * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        double t = elapsedMs / RollAnimationDurationMs;
+        if (t >= 1.0 || double.IsNaN(t))
+        {
+            CompleteRollAnimation();
+            return;
+        }
+        if (t < 0)
+        {
+            t = 0;
+        }
+
+        // Cubic ease-out.
+        double inv = 1.0 - t;
+        double eased = 1.0 - inv * inv * inv;
+        var from = anim.From;
+        var to = anim.To;
+        try
+        {
+            Left = from.X + (to.X - from.X) * eased;
+            Top = from.Y + (to.Y - from.Y) * eased;
+            Width = from.Width + (to.Width - from.Width) * eased;
+            Height = from.Height + (to.Height - from.Height) * eased;
+        }
+        catch
+        {
+            CompleteRollAnimation();
+        }
+    }
+
+    private void CompleteRollAnimation()
+    {
+        var anim = _rollAnim;
+        if (anim is null)
+        {
+            return;
+        }
+        StopRollAnimationHandler();
+        try
+        {
+            Left = anim.To.X;
+            Top = anim.To.Y;
+            Width = anim.To.Width;
+            Height = anim.To.Height;
+        }
+        catch { }
+        ApplyRollFinal();
+    }
+
+    private void StopRollAnimationHandler()
+    {
+        var anim = _rollAnim;
+        if (anim is null)
+        {
+            return;
+        }
+        _rollAnim = null;
+        try { CompositionTarget.Rendering -= anim.Handler; } catch { }
+    }
+
+    /// <summary>Stops any roll transition; with <paramref name="snap"/> the final state is applied immediately.</summary>
+    private void CancelRollAnimation(bool snap)
+    {
+        var anim = _rollAnim;
+        if (anim is null)
+        {
+            return;
+        }
+        StopRollAnimationHandler();
+        if (!snap)
+        {
+            return;
+        }
+        try
+        {
+            Left = anim.To.X;
+            Top = anim.To.Y;
+            Width = anim.To.Width;
+            Height = anim.To.Height;
+            ApplyRollFinal();
+        }
+        catch { }
     }
 
     /// <summary>

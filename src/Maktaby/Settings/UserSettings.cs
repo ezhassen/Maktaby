@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maktaby.Core.Models;
 using Wpf.Ui.Appearance;
 
 namespace Maktaby.Settings;
@@ -123,6 +124,22 @@ public class UserSettings
     /// </summary>
     [Category("Appearance_Boxes"), DefaultValue(true)]
     public bool DefaultBoxTitleBarColorsSameAsBox { get; set; } = true;
+
+    /// <summary>Default horizontal placement of a box title inside its header (Center preserves the classic look).</summary>
+    [Category("Appearance_Boxes"), DefaultValue(BoxTitlePosition.Center)]
+    public BoxTitlePosition DefaultBoxTitlePosition { get; set; } = BoxTitlePosition.Center;
+
+    /// <summary>Default Gaussian blur radius applied to a box background image (0 = no blur).</summary>
+    [Category("Appearance_Boxes"), DefaultValue(8d)]
+    public double DefaultBoxBlurRadius { get; set; } = 8d;
+
+    /// <summary>Default darkening overlay opacity over a box window background/image (0 = none .. 1 = black).</summary>
+    [Category("Appearance_Boxes"), DefaultValue(0d)]
+    public double DefaultBoxBackdropDim { get; set; } = 0d;
+
+    /// <summary>Default path of the image shown behind box content (null = no image).</summary>
+    [Category("Appearance_Boxes"), DefaultValue(null)]
+    public string? DefaultBoxBackgroundImage { get; set; }
 
     #endregion
 

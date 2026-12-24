@@ -469,5 +469,68 @@
   <unit id="NativeEditor.TrustBody"><segment><source>Widget '{0}' was saved. Trust it now? A trusted widget may be previewed and placed, and it runs with your full user privileges.</source><target>تم حفظ الودجت '{0}'. هل تثق به الآن؟ الودجت الموثوق يمكن معاينته ووضعه، ويعمل بكامل صلاحيات المستخدم.</target></segment></unit>
   <unit id="NativeEditor.Trust"><segment><source>Trust</source><target>الثقة</target></segment></unit>
   <unit id="WidgetsList.NewNativeWidget"><segment><source>New native widget</source><target>ودجت أصلي جديد</target></segment></unit>
+
+  <!-- ===== Per-box settings (Box Settings dialog, container styling) ===== -->
+  <unit id="Box.MenuBoxSettings"><segment><source>Box settings…</source><target>إعدادات الصندوق…</target></segment></unit>
+  <unit id="Box.MenuBoxSettingsTooltip"><segment><source>Per-box appearance overrides and style sharing</source><target>خصائص مظهر الصندوق ومشاركة النمط</target></segment></unit>
+  <unit id="Box.MenuTitlePosition"><segment><source>Title position</source><target>موضع العنوان</target></segment></unit>
+  <unit id="Box.MenuTitlePositionDefault"><segment><source>Default</source><target>افتراضي</target></segment></unit>
+  <unit id="Box.MenuTitlePositionLeft"><segment><source>Left</source><target>يسار</target></segment></unit>
+  <unit id="Box.MenuTitlePositionCenter"><segment><source>Center</source><target>وسط</target></segment></unit>
+  <unit id="Box.MenuTitlePositionRight"><segment><source>Right</source><target>يمين</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxTitlePosition"><segment><source>Default box title position</source><target>موضع عنوان الصندوق الافتراضي</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxTitlePositionHint"><segment><source>Where box titles sit in the header (per-box override in Box settings).</source><target>مكان عنوان الصندوق داخل الشريط العلوي (يمكن تجاوزه لكل صندوق من إعدادات الصندوق).</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBlurRadius"><segment><source>Default background blur</source><target>تمويه خلفية الصندوق الافتراضي</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBlurRadiusHint"><segment><source>Gaussian blur for the box background image or a generated frosted backdrop when no image is set (0 = off). Per-box override in Box settings.</source><target>تمويه غاوسي لصورة خلفية الصندوق أو خلفية مثلجة مولّدة عند عدم وجود صورة (0 = إيقاف). يمكن تجاوزه لكل صندوق.</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackdropDim"><segment><source>Default background dim</source><target>تعتيم خلفية الصندوق الافتراضي</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackdropDimHint"><segment><source>Darkens the box window background and image, 0..1 (0 = off).</source><target>تعتيم خلفية نافذة الصندوق والصورة، 0..1 (0 = إيقاف).</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackgroundImage"><segment><source>Default box background image</source><target>صورة خلفية الصندوق الافتراضية</target></segment></unit>
+  <unit id="Section.Settings.DefaultBoxBackgroundImageHint"><segment><source>Image shown behind box content, fitted and clipped to the rounded corners. Per-box override in Box settings.</source><target>صورة تظهر خلف محتوى الصندوق، تُملأ وتُقص عند الزوايا الدائرية. يمكن تجاوزها لكل صندوق من إعدادات الصندوق.</target></segment></unit>
+  <unit id="BoxSettings.Title"><segment><source>Box settings</source><target>إعدادات الصندوق</target></segment></unit>
+  <unit id="BoxSettings.Hint"><segment><source>Own values override inherited ones; Default inherits. Preview is live — Save keeps changes, Cancel reverts.</source><target>قيمك تتجاوز القيم الموروثة؛ و"افتراضي" يرث منها. المعاينة حية — الحفظ يبقي التغييرات والإلغاء يعيدها.</target></segment></unit>
+  <unit id="BoxSettings.SectionLayout"><segment><source>Title and layout</source><target>العنوان والتخطيط</target></segment></unit>
+  <unit id="BoxSettings.SectionColors"><segment><source>Theme and colors</source><target>السمة والألوان</target></segment></unit>
+  <unit id="BoxSettings.SectionEffects"><segment><source>Background image and effects</source><target>صورة الخلفية والتأثيرات</target></segment></unit>
+  <unit id="BoxSettings.SectionLink"><segment><source>Inherited from style</source><target>موروث من النمط</target></segment></unit>
+  <unit id="BoxSettings.TitlePosition"><segment><source>Title position</source><target>موضع العنوان</target></segment></unit>
+  <unit id="BoxSettings.TitlePositionHint"><segment><source>Where the box title sits in the header.</source><target>مكان عنوان الصندوق داخل الشريط العلوي.</target></segment></unit>
+  <unit id="BoxSettings.Default"><segment><source>Default</source><target>افتراضي</target></segment></unit>
+  <unit id="BoxSettings.Left"><segment><source>Left</source><target>يسار</target></segment></unit>
+  <unit id="BoxSettings.Center"><segment><source>Center</source><target>وسط</target></segment></unit>
+  <unit id="BoxSettings.Right"><segment><source>Right</source><target>يمين</target></segment></unit>
+  <unit id="BoxSettings.Theme"><segment><source>Theme</source><target>السمة</target></segment></unit>
+  <unit id="BoxSettings.Dark"><segment><source>Dark</source><target>داكن</target></segment></unit>
+  <unit id="BoxSettings.Light"><segment><source>Light</source><target>فاتح</target></segment></unit>
+  <unit id="BoxSettings.BackColor"><segment><source>Background color</source><target>لون الخلفية</target></segment></unit>
+  <unit id="BoxSettings.ForeColor"><segment><source>Text color</source><target>لون النص</target></segment></unit>
+  <unit id="BoxSettings.BorderColor"><segment><source>Border color</source><target>لون الحدود</target></segment></unit>
+  <unit id="BoxSettings.TitleBarBackColor"><segment><source>Title bar background</source><target>خلفية شريط العنوان</target></segment></unit>
+  <unit id="BoxSettings.TitleBarForeColor"><segment><source>Title bar text / icons</source><target>نص/أيقونات شريط العنوان</target></segment></unit>
+  <unit id="BoxSettings.BorderThickness"><segment><source>Border thickness</source><target>سُمك الحدود</target></segment></unit>
+  <unit id="BoxSettings.TitleBarSameAsBox"><segment><source>Title bar uses box colors</source><target>شريط العنوان يستخدم ألوان الصندوق</target></segment></unit>
+  <unit id="BoxSettings.Yes"><segment><source>Yes</source><target>نعم</target></segment></unit>
+  <unit id="BoxSettings.No"><segment><source>No</source><target>لا</target></segment></unit>
+  <unit id="BoxSettings.Transparency"><segment><source>Transparency</source><target>الشفافية</target></segment></unit>
+  <unit id="BoxSettings.TransparencyHint"><segment><source>0 = opaque .. 1 = transparent.</source><target>0 = معتم .. 1 = شفاف.</target></segment></unit>
+  <unit id="BoxSettings.BlurRadius"><segment><source>Blur (image / generated backdrop)</source><target>التمويه (الصورة / خلفية مولّدة)</target></segment></unit>
+  <unit id="BoxSettings.BackdropDim"><segment><source>Dim (window + image)</source><target>التعتيم (النافذة + الصورة)</target></segment></unit>
+  <unit id="BoxSettings.BackgroundImage"><segment><source>Background image</source><target>صورة الخلفية</target></segment></unit>
+  <unit id="BoxSettings.BackgroundImageHint"><segment><source>Fits the box (UniformToFill), clipped to the rounded corners. Empty = no image.</source><target>تُملأ الصندوق (UniformToFill) وتُقص عند الزوايا الدائرية. فارغ = لا صورة.</target></segment></unit>
+  <unit id="BoxSettings.Browse"><segment><source>Browse…</source><target>استعراض…</target></segment></unit>
+  <unit id="BoxSettings.Clear"><segment><source>Clear</source><target>مسح</target></segment></unit>
+  <unit id="BoxSettings.Reset"><segment><source>Reset to default</source><target>إعادة للافتراضي</target></segment></unit>
+  <unit id="BoxSettings.ResetAll"><segment><source>Reset all</source><target>إعادة تعيين الكل</target></segment></unit>
+  <unit id="BoxSettings.ShareHint"><segment><source>Share inherits from the source box; Copy takes an independent copy; Reset style clears this box's overrides.</source><target>المشاركة ترث من الصندوق المصدر؛ والنسخ يأخذ نسخة مستقلة؛ وإعادة تعيين النمط تمسح تجاوزات هذا الصندوق.</target></segment></unit>
+  <unit id="BoxSettings.ShareSource"><segment><source>Source box</source><target>الصندوق المصدر</target></segment></unit>
+  <unit id="BoxSettings.ShareModeShare"><segment><source>Share same values (stay in sync)</source><target>مشاركة نفس القيم (تبقى متزامنة)</target></segment></unit>
+  <unit id="BoxSettings.ShareModeCopy"><segment><source>Copy values (independent copy)</source><target>نسخ القيم (نسخة مستقلة)</target></segment></unit>
+  <unit id="BoxSettings.ApplySource"><segment><source>Apply</source><target>تطبيق</target></segment></unit>
+  <unit id="BoxSettings.StopSharing"><segment><source>Stop sharing</source><target>إيقاف المشاركة</target></segment></unit>
+  <unit id="BoxSettings.SharedWith"><segment><source>Inherited style from: {0}</source><target>النمط الموروث من: {0}</target></segment></unit>
+  <unit id="BoxSettings.ShareStatusIndependent"><segment><source>Using app default style (no inherited box)</source><target>يُستخدم نمط التطبيق الافتراضي (لا يوجد نمط موروث)</target></segment></unit>
+  <unit id="BoxSettings.ResetStyle"><segment><source>Reset style</source><target>إعادة تعيين النمط</target></segment></unit>
+  <unit id="BoxSettings.ResetStyleHint"><segment><source>Clear this box's overrides to use inherited/default values</source><target>مسح تجاوزات هذا الصندوق لاستخدام القيم الموروثة/الافتراضية</target></segment></unit>
+  <unit id="BoxSettings.Inherited"><segment><source>Inherited</source><target>موروث</target></segment></unit>
+  <unit id="BoxSettings.WindowTitle"><segment><source>Box settings — {0}</source><target>إعدادات الصندوق — {0}</target></segment></unit>
   </file>
 </xliff>

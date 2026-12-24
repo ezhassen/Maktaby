@@ -131,6 +131,18 @@
         BorderThickness="1"
         CornerRadius="8">
         <Grid>
+            <!--
+                Background image + dim layer: kept behind every piece of content, non-hit-testable,
+                clipped to the rounded corners. The blur/dim layers are only populated when a
+                background image resolves to a loadable file.
+            -->
+            <Grid x:Name="BackgroundLayer" IsHitTestVisible="False" SizeChanged="BackgroundLayer_SizeChanged">
+                <Image
+                    x:Name="BackgroundImage"
+                    RenderOptions.BitmapScalingMode="HighQuality"
+                    Stretch="UniformToFill" />
+                <Border x:Name="BackdropDimLayer" Background="Black" Opacity="0" />
+            </Grid>
             <DockPanel LastChildFill="True">
                 <Border
                     x:Name="HeaderBorder"
@@ -222,7 +234,7 @@
                                     button's foreground, so without this the glyph renders black and
                                     is invisible on the dark header.
                                 -->
-                                <ui:SymbolIcon Foreground="{DynamicResource BoxHeaderForeground}" Symbol="Search24" />
+                                <ui:SymbolIcon x:Name="SearchIcon" Foreground="{DynamicResource BoxHeaderForeground}" Symbol="Search24" />
                             </Button>
                             <!--
                                 The rename box's styling with a border: the search needs an edge to
@@ -316,7 +328,7 @@
                             DockPanel.Dock="Left"
                             Style="{StaticResource BorderlesButtonStyle}"
                             ToolTip="{loc:LocKey Box.Menu}">
-                            <ui:SymbolIcon Symbol="Navigation24" />
+                            <ui:SymbolIcon x:Name="MenuIcon" Symbol="Navigation24" />
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="BoxMenu">
                                     <MenuItem
@@ -339,6 +351,43 @@
                                         <MenuItem.Icon>
                                             <ui:SymbolIcon Symbol="Edit24" />
                                         </MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator />
+                                    <MenuItem
+                                        x:Name="MenuBoxSettings"
+                                        Click="MenuBoxSettings_Click"
+                                        Header="{loc:LocKey Box.MenuBoxSettings}"
+                                        ToolTip="{loc:LocKey Box.MenuBoxSettingsTooltip}">
+                                        <MenuItem.Icon>
+                                            <ui:SymbolIcon Symbol="Settings24" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem x:Name="MenuTitlePosition" Header="{loc:LocKey Box.MenuTitlePosition}">
+                                        <MenuItem
+                                            x:Name="MenuTitlePosDefault"
+                                            Click="MenuSetTitlePosition_Click"
+                                            Header="{loc:LocKey Box.MenuTitlePositionDefault}"
+                                            IsCheckable="True"
+                                            Tag="Default" />
+                                        <Separator />
+                                        <MenuItem
+                                            x:Name="MenuTitlePosLeft"
+                                            Click="MenuSetTitlePosition_Click"
+                                            Header="{loc:LocKey Box.MenuTitlePositionLeft}"
+                                            IsCheckable="True"
+                                            Tag="Left" />
+                                        <MenuItem
+                                            x:Name="MenuTitlePosCenter"
+                                            Click="MenuSetTitlePosition_Click"
+                                            Header="{loc:LocKey Box.MenuTitlePositionCenter}"
+                                            IsCheckable="True"
+                                            Tag="Center" />
+                                        <MenuItem
+                                            x:Name="MenuTitlePosRight"
+                                            Click="MenuSetTitlePosition_Click"
+                                            Header="{loc:LocKey Box.MenuTitlePositionRight}"
+                                            IsCheckable="True"
+                                            Tag="Right" />
                                     </MenuItem>
                                     <Separator />
                                     <MenuItem
@@ -545,6 +594,7 @@
                                     </Ellipse.Style>
                                 </Ellipse>
                                 <ui:SymbolIcon
+                                    x:Name="UndoIcon"
                                     Width="14"
                                     Height="14"
                                     HorizontalAlignment="Center"

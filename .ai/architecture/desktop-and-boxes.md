@@ -1,7 +1,7 @@
 ---
 status: active
-updated: 2026-12-07
-read-when: "Working on desktop layering, Box or container behavior, desktop item tracking (shell watcher, rules, snapshot), or the hide-all toggle"
+updated: 2026-12-24
+read-when: "Working on desktop layering, Box or container behavior, box styling/roll transitions, desktop item tracking (shell watcher, rules, snapshot), or the hide-all toggle"
 ---
 
 # Desktop, Boxes and shell item tracking
@@ -19,6 +19,114 @@ read-when: "Working on desktop layering, Box or container behavior, desktop item
   match by case-insensitive path when both sides have one, otherwise by PIDL. One identity is enough.
 - A Box is **one window/control holding many items**; never create a window or native handle per
   `BoxItem`.
+
+## Container styling and roll transitions
+
+- **Resolution** — `BoxAppearance.Resolve(UserSettings, BoxStyleSettings?, containerTransparency?)`
+  returns a `BoxPalette` with resolved brushes, border thickness, title position, blur radius,
+  backdrop dim and background image. App defaults live on `UserSettings.DefaultBox*`
+  (`DefaultBoxTitlePosition = Center`, `DefaultBoxBlurRadius = 8`,
+  `DefaultBoxBackdropDim = 0`, `DefaultBoxBackgroundImage = null`). `App.ApplyBoxAppearance()`
+  pushes the default palette to shared `Box*` application resources and repaints every open
+  `BoxContainerWindow.ApplyAppearance()`, which pushes per-box values into window-scoped
+  `Resources["Box*"]` plus the header elements/icons and border.
+- **Per-box overrides** — `DesktopItemContainer.Style` is a nullable `BoxStyleSettings`: every
+  field (`TitlePosition`, `Theme`, colors, `BorderThickness`, `TitleBarColorsSameAsBox`,
+  `Transparency`, `BlurRadius`, `BackdropDim`, `BackgroundImage`) is null = inherit the app
+  default. Backward compatibility: effective transparency is
+  `Style.Transparency ?? container.Transparency ?? DefaultBoxTransparencyValue`.
+- **Title position** — `BoxTitlePosition` Left/Center/Right; Center keeps the original centered
+  layout. `BoxContainerWindow.ApplyTitlePosition()` updates `TitleLayer` alignment/margins, the
+  title and rename box text alignment, and reserves width for the visible menu/search and
+  undo/lock/roll buttons so the title never collides in either unrolled or rotated rolled
+  orientation.
+- **Background image, synthetic backdrop, blur + window dim** — inside `RootBorder`,
+  `BackgroundLayer` sits behind the `DockPanel`, is `IsHitTestVisible="False"`, is clipped to a
+  rounded `RectangleGeometry` matching `RootBorder.CornerRadius - BorderThickness`, and stays
+  available for the optional image and dim overlay. The image is optional
+  (`Stretch=UniformToFill`); `BoxBackgroundImageCache` loads via `BitmapImage`
+  (`CacheOption=OnLoad`, `IgnoreImageCache`, frozen) and caches by full path + last-write +
+  length; missing/bad files simply clear the image. When no real image resolves AND resolved
+  `BlurRadius > 0`, `Helpers.BoxSyntheticBackdrop` generates a deterministic frozen 96x96
+  Bgra32 frosted pattern (soft alternating bokeh blobs + multi-octave value noise blended
+  between the resolved fill RGB and white / theme-appropriate dark or fore colors), cached by
+  color key with a 16-entry cap (about 36 KB per bitmap) so repaints reuse it with no
+  screenshots, no per-frame work and no large allocations; it is never used when a real image
+  loads or when `BlurRadius == 0`. Blur is the WPF `BlurEffect` (Gaussian, Performance bias) on
+  that image/synthetic layer when `BlurRadius > 0`, with a small negative-margin overscan
+  (cropped by the clip) so blur edges do not ring; the synthetic image keeps
+  `BackgroundImage.Opacity = palette.Back.Opacity` so layered transparency is preserved and the
+  slider visibly softens the generated backdrop. `BackdropDimLayer` is a black overlay whose
+  `Opacity` is the resolved `BackdropDim` (window background + image; works with or without an
+  image; default `0` collapses it entirely so no dim pixels are contributed; image opacity
+  follows the box fill alpha independently). Window-scoped `Resources["BoxBackground"]` is ALWAYS
+  `Transparent`: `RootBorder.Background` paints the box fill (`palette.Back`, alpha from
+  transparency), `BackgroundLayer` paints the image + dim above it, and content surfaces
+  (`BoxControl`, `FolderPortalControl`, rows, scroll views, selected tab fills that consume
+  `DynamicResource BoxBackground`) stay transparent so the dim darkens the background/image with
+  text/icons readable above it. With blur 0, dim 0 and no image the image source is null, the
+  effect/margin are cleared and the dim border is collapsed, so the layered
+  (`AllowsTransparency`) box window contributes no opaque pixels and per-pixel desktop
+  transparency is preserved. Window-level DWM blur-behind
+  (`SetWindowCompositionAttribute` / `ACCENT_ENABLE_BLURBEHIND`) was removed after it made the
+  layered desktop-band windows render opaque; no native composition call exists in the app.
+- **Layered style inheritance** — each container's `Style` (`BoxStyleSettings`) holds ONLY the
+  values that box explicitly overrides; every null (and whitespace-only string) inherits.
+  `DesktopItemContainer.SharedStyleWith` points at the direct parent `BoxContainer` id (null =
+  no parent → app defaults). `MainViewModel.GetEffectiveStyle` walks the parent chain
+  defensively (dangling links/cycles stop the walk), merges root ancestor → leaf via
+  `BoxStyleSettings.Merge` (child non-null value wins, null falls through to parent, then app
+  defaults) and returns a fresh result (`null` when nothing overrides the app defaults);
+  `GetInheritedStyle` returns the parent's effective style for inherited/default labels. Editing
+  a child NEVER mutates its parent: `SetStyleFor` writes only `container.Model.Style`,
+  `ShareStyleWith` only sets `SharedStyleWith = source.Id` while keeping the target's own
+  overrides and rejecting self/cycles (source's ancestor chain containing the target),
+  `ClearInheritance` (Default) only clears `SharedStyleWith`, and `CopyStyleFrom` assigns a deep
+  clone of the source's effective style with `SharedStyleWith = null`. `RepaintStyleGroup` calls
+  `App.ApplyBoxAppearance`, which repaints every box from its merged effective chain.
+  `MainViewModel.RemoveContainer` calls `DetachStyleDependents` first: every container whose
+  ancestor chain contains the removed box has its merged effective style computed BEFORE any
+  mutation, then gets that clone as its own `Style` and loses its parent link (deleting a
+  non-parent follower changes nothing for others). `MoveBoxToNewContainer` gives the new
+  container an independent clone of the source's effective style before source teardown;
+  `MergeContainersWithUndo` recreates the source with the same cloned style. The box menu's
+  Title position submenu writes only this container's own style via `SetStyleFor`.
+- **Per-box dialog** — the box context menu's **Box settings…** (`BoxSettingsWindow`, an
+  `AppFluentWindow`, titled `Box settings — {box title}`) leads with an **Inherited from style**
+  section followed by all override sections with per-field reset and Reset all; content has a
+  right gutter so group borders never sit under the scrollbar. Its source combo is a display
+  wrapper list with localized **Default** first (null parent) then every other `BoxContainer`
+  excluding self and descendants (cycle avoidance); initial selection is the current parent id
+  when valid else Default, preserved across reloads and language changes. The dialog snapshots
+  every `BoxContainer`'s own `Style` (deep clone) and `SharedStyleWith` on open and keeps
+  `_ownStyle` as this box's own overrides. Controls display EFFECTIVE (merged) values; each field
+  edit (combos, text boxes, sliders) updates only that field of `_ownStyle`, live-previewed
+  through one queued dispatcher callback (`SetStyleFor(_vm, _ownStyle.Clone())` +
+  `App.ApplyBoxAppearance()`, never `_save()`). Per-field Reset nulls only that field and reloads
+  controls from the effective style; **Reset style** and footer Reset all clear `_ownStyle` while
+  keeping the parent link. Choosing **Default** clears the parent link (own overrides stay);
+  Share sets the parent to the chosen source (own overrides stay, stays in sync); Copy clones
+  the source's effective style independently; all three apply immediately as live previews,
+  guarded by `_loading`/`_syncingStyleLink` so initial population/re-entrant selection events do
+  not auto-apply, and reload fields/status/repaint without saving. Slider readouts append
+  `(Inherited)` when the value comes from the parent or `(Default)` when no own/parent value is
+  set. Save persists `_ownStyle` only then `_save()`; Cancel, Esc or closing the window restores
+  every container's own style + parent link snapshot and repaints, ignoring pending preview
+  callbacks. The menu also has a quick Title position submenu.
+- **Roll animation** — user-initiated roll toggles (`RollButton_Click`, title double-click which
+  calls it, `SetRollDirection`) animate between the current and target `GetDisplayedRect()` in
+  160 ms with cubic ease-out, driven by a short-lived `CompositionTarget.Rendering` subscription
+  per animation (never a Storyboard on Window properties). Gating requires loaded, visible,
+  `WindowState.Normal`, a valid HWND, `SystemParameters.ClientAreaAnimation && UIEffects`, and no
+  drag in progress; otherwise the window snaps. During the transition `ResizeMode=NoResize`,
+  `MinWidth/MinHeight=0`, `MaxWidth/MaxHeight=Infinity` prevent coercion, the body stays visible
+  and is clipped by the shrinking window, the tab strip collapses up front when rolling in so it
+  never squeezes with the header, and the header rotates for Left/Right rolls. At the end
+  the window snaps to `GetDisplayedRect()`, applies the final Min/Max/ResizeMode, body
+  visibility/chrome, orientation, roll icon and folder watcher; an in-flight animation is
+  finished instantly before a new transition, and cancelled/snapped on Hide/Suspend/Closed.
+  Non-user paths (`OnLoaded`, `ApplyGeometry`, lock changes, drag-end) snap directly. `_save()` is
+  called once per user action.
 
 ## Persistence
 

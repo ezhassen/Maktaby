@@ -54,8 +54,21 @@ public sealed class DesktopItemContainer
 
     /// <summary>
     /// Fill transparency, 0 = fully opaque .. 1 = fully transparent. When null, the global default is used.
+    /// Kept for backward compatibility; <see cref="Style"/>.<see cref="BoxStyleSettings.Transparency"/> wins when set.
     /// </summary>
     public double? Transparency { get; set; }
+
+    /// <summary>Optional per-box appearance overrides. Null means every property inherits the app default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BoxStyleSettings? Style { get; set; }
+
+    /// <summary>
+    /// When non-null, this container shares the style of the container with this id (the link root).
+    /// Its own <see cref="Style"/> is ignored while linked; edits are written to the root so every
+    /// linked box follows. Null = independent style.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public System.Guid? SharedStyleWith { get; set; }
 
     /// <summary>The wrapped <see cref="BoxContainer"/> when <see cref="Type"/> is <see cref="DesktopItemContainerType.BoxContainer"/>.</summary>
     public BoxContainer? ChildContainer { get; set; }
