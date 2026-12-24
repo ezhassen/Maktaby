@@ -114,9 +114,21 @@ read-when: "Working on desktop layering, Box or container behavior, box styling/
   every container's own style + parent link snapshot and repaints, ignoring pending preview
   callbacks. The menu also has a quick Title position submenu.
 - **Roll animation** — user-initiated roll toggles (`RollButton_Click`, title double-click which
-  calls it, `SetRollDirection`) animate between the current and target `GetDisplayedRect()` in
-  160 ms with cubic ease-out, driven by a short-lived `CompositionTarget.Rendering` subscription
-  per animation (never a Storyboard on Window properties). Gating requires loaded, visible,
+  calls it, `SetRollDirection`) animate between the current and target `GetDisplayedRect()`,
+  driven by a short-lived `CompositionTarget.Rendering` subscription per animation (never a
+  Storyboard on Window properties). `RollDirection.Top` (both roll-in and unroll) is height-only
+  with the top edge anchored, so it uses **180 ms quadratic ease-out** (`1 − (1−t)²`) for an
+  immediate first-frame response while keeping the downward unroll/collapse visibly animated
+  (~90% of the height change by ~123 ms); Bottom/Left/Right keep **160 ms cubic ease-out**
+  unchanged. During every transition `BodyContent` is pinned to a fixed max
+  width/height (`max(from,to)` width, `max(from,to)` height minus the header and the measured
+  TabStrip height when the box has tabs, Left/Top aligned) while the window bounds animate, so
+  ScrollViewer/scrollbar and item/wrapping layout happen ONCE at animation start instead of
+  reflowing per frame; the TabStrip is kept visible for both roll-in and unroll when `ShowTabs`
+  is true so it clips/reveals with the window instead of popping in after completion, and the
+  window's own bounds clip the body naturally. `ApplyRollFinal` clears the body override and
+  applies the final TabStrip visibility (collapsed rolled / UpdateChrome unrolled) before normal
+  layout so the final unrolled size and scrollbars are exact. Gating requires loaded, visible,
   `WindowState.Normal`, a valid HWND, `SystemParameters.ClientAreaAnimation && UIEffects`, and no
   drag in progress; otherwise the window snaps. During the transition `ResizeMode=NoResize`,
   `MinWidth/MinHeight=0`, `MaxWidth/MaxHeight=Infinity` prevent coercion, the body stays visible

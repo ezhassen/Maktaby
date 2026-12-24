@@ -67,11 +67,16 @@ public partial class BoxContainerWindow : WidgetWindow
     // Active roll transition (CompositionTarget.Rendering driven, no window-property storyboard).
     private RollAnimation? _rollAnim;
     private const double RollAnimationDurationMs = 160d;
+    // Top is height-only (top edge anchored): slightly longer quadratic ease-out keeps the
+    // reveal visibly animated from the first frame without the sluggishness of smoothstep.
+    private const double TopRollAnimationDurationMs = 180d;
 
     private sealed class RollAnimation
     {
         public RectD From;
         public RectD To;
+        public double DurationMs;
+        public bool UseQuadraticEaseOut;
         public long StartTimestamp;
         public EventHandler Handler = null!;
     }
@@ -1612,6 +1617,13 @@ public partial class BoxContainerWindow : WidgetWindow
 
     private void ApplyRollFinal()
     {
+        // Clear the animation-only fixed body size before normal layout/UpdateChrome so the final
+        // unrolled size, wrapping and scrollbars are exact (and rolled stays collapsed).
+        BodyContent.Width = double.NaN;
+        BodyContent.Height = double.NaN;
+        BodyContent.HorizontalAlignment = HorizontalAlignment.Stretch;
+        BodyContent.VerticalAlignment = VerticalAlignment.Stretch;
+
         // Capture the unrotated header thickness. Once rolled Left/Right the header is rotated and spans
         // the full window height, so its measured height can no longer stand in for the strip thickness.
         // Measure with infinity so we get the natural (unrolled) header height even while the window is
@@ -1715,12 +1727,36 @@ public partial class BoxContainerWindow : WidgetWindow
 
         // Keep the body visible while the window shrinks/grows so it is clipped naturally by the
         // window instead of blanking out mid-transition; the final pass collapses/reveals it.
+        // Keep/include the TabStrip for the whole transition when the box has tabs so it is
+        // clipped/revealed with the window instead of popping in at the end (which shifted the
+        // body down). Pin the body to a fixed max content size so ScrollViewers/scrollbars/item
+        // wrapping lay out ONCE at animation start instead of reflowing on every frame.
         BodyContent.Visibility = Visibility.Visible;
+        bool hasTabs = _vm.BoxContainerVm?.ShowTabs == true;
+        TabStrip.Visibility = hasTabs ? Visibility.Visible : Visibility.Collapsed;
+        double bodyW = Math.Max(from.Width, to.Width);
+        double tabH = 0;
+        if (hasTabs)
+        {
+            TabStrip.Measure(new Size(bodyW, double.PositiveInfinity));
+            tabH = TabStrip.DesiredSize.Height;
+            if (tabH <= 0 && TabStrip.ActualHeight > 0)
+            {
+                tabH = TabStrip.ActualHeight;
+            }
+            if (tabH <= 0)
+            {
+                tabH = 30;
+            }
+        }
+
+        double bodyH = Math.Max(0, Math.Max(from.Height, to.Height) - _headerThickness - tabH);
+        BodyContent.Width = bodyW;
+        BodyContent.Height = bodyH;
+        BodyContent.HorizontalAlignment = HorizontalAlignment.Left;
+        BodyContent.VerticalAlignment = VerticalAlignment.Top;
         if (_vm.IsRolled)
         {
-            // Rolling in: collapse the tab strip up front so the shrinking window clips only the
-            // header, not a briefly squeezed strip. It remains collapsed in the rolled final state.
-            TabStrip.Visibility = Visibility.Collapsed;
             try { ManageFolderWatcher(); } catch { }
         }
 
@@ -1728,10 +1764,13 @@ public partial class BoxContainerWindow : WidgetWindow
         ApplyTitleOrientation(_vm.IsRolled ? _effectiveDir : RollDirection.Top);
         UpdateRollIcon();
 
+        bool topDirection = _effectiveDir == RollDirection.Top;
         var anim = new RollAnimation
         {
             From = from,
             To = to,
+            DurationMs = topDirection ? TopRollAnimationDurationMs : RollAnimationDurationMs,
+            UseQuadraticEaseOut = topDirection,
             StartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
         };
         anim.Handler = OnRollAnimationFrame;
@@ -1749,7 +1788,7 @@ public partial class BoxContainerWindow : WidgetWindow
 
         double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - anim.StartTimestamp)
             * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        double t = elapsedMs / RollAnimationDurationMs;
+        double t = elapsedMs / anim.DurationMs;
         if (t >= 1.0 || double.IsNaN(t))
         {
             CompleteRollAnimation();
@@ -1760,9 +1799,20 @@ public partial class BoxContainerWindow : WidgetWindow
             t = 0;
         }
 
-        // Cubic ease-out.
-        double inv = 1.0 - t;
-        double eased = 1.0 - inv * inv * inv;
+        double eased;
+        if (anim.UseQuadraticEaseOut)
+        {
+            // Quadratic ease-out for the height-only Top unroll: immediate response on the first
+            // frame, with ~90% of the height change by ~123 ms and a visible tail to 180 ms.
+            double inv = 1.0 - t;
+            eased = 1.0 - inv * inv;
+        }
+        else
+        {
+            // Cubic ease-out for the directions that also move the window origin.
+            double inv = 1.0 - t;
+            eased = 1.0 - inv * inv * inv;
+        }
         var from = anim.From;
         var to = anim.To;
         try
