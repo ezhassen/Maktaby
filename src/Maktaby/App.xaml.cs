@@ -1240,7 +1240,7 @@ public partial class App : Application
     /// <see cref="ApplicationThemeManager"/>. <paramref name="selectedTheme"/> uses the same
     /// string convention as <see cref="Settings.UserSettings.SelectedTheme"/> ("dark", "light",
     /// or <c>null</c>/anything else for the system theme). The window backdrop follows
-    /// <see cref="Settings.UserSettings.WindowBackdropType"/> (default "mica").
+    /// <see cref="Settings.UserSettings.WindowBackdropType"/> (default "acrylic").
     /// </summary>
     [SupportedOSPlatform("windows10.0.14393")]
     public static void ApplyTheme(string? selectedTheme)

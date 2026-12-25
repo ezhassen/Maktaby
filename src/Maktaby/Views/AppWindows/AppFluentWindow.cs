@@ -28,8 +28,8 @@ public class AppFluentWindow : FluentWindow
     public AppFluentWindow()
     {
         ExtendsContentIntoTitleBar = true;
-        // Backdrop follows the user's WindowBackdropType setting (default Mica). Falls back to
-        // Mica if the settings service isn't reachable (e.g. design-time).
+        // Backdrop follows the user's WindowBackdropType setting (default Acrylic). Falls back
+        // to Acrylic if the settings service isn't reachable (e.g. design-time).
         try
         {
             WindowBackdropType = App.Services.GetRequiredService<ISettingsService>()
@@ -37,7 +37,7 @@ public class AppFluentWindow : FluentWindow
         }
         catch
         {
-            WindowBackdropType = WindowBackdropType.Mica;
+            WindowBackdropType = WindowBackdropType.Acrylic;
         }
         WindowCornerPreference = WindowCornerPreference.Round;
 

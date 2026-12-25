@@ -24,9 +24,9 @@ public class UserSettings
 
     /// <summary>
     /// Window backdrop effect for app windows: "auto" (let WPF-UI decide per theme),
-    /// "none", "mica", "acrylic", or "tabbed". null/unknown = "auto".
+    /// "none", "mica", "acrylic", or "tabbed". null/unknown = "acrylic" (the app default).
     /// </summary>
-    [Category("Appearance"), DefaultValue("mica")]
+    [Category("Appearance"), DefaultValue("acrylic")]
     public string? WindowBackdropType { get; set; }
 
     public ApplicationTheme GetSelectedTheme()
@@ -52,7 +52,7 @@ public class UserSettings
     }
 
     /// <summary>
-    /// Resolves <see cref="WindowBackdropType"/> to a WPF-UI backdrop. null/unknown → Mica (the
+    /// Resolves <see cref="WindowBackdropType"/> to a WPF-UI backdrop. null/unknown → Acrylic (the
     /// app default); explicit choices map to their enum value.
     /// </summary>
     public Wpf.Ui.Controls.WindowBackdropType GetWindowBackdropType()
@@ -64,7 +64,7 @@ public class UserSettings
             "acrylic" => Wpf.Ui.Controls.WindowBackdropType.Acrylic,
             "tabbed" => Wpf.Ui.Controls.WindowBackdropType.Tabbed,
             "auto" => Wpf.Ui.Controls.WindowBackdropType.Auto,
-            _ => Wpf.Ui.Controls.WindowBackdropType.Mica,
+            _ => Wpf.Ui.Controls.WindowBackdropType.Acrylic,
         };
     }
 

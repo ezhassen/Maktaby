@@ -182,7 +182,7 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
         set => SetField(ref _selectedThemeOption, value);
     }
 
-    private string _windowBackdropOption = "Mica";
+    private string _windowBackdropOption = "Acrylic";
     /// <summary>Window backdrop effect, bound to the Settings ComboBox. Setting it re-applies the
     /// theme live so already-open windows pick up the new backdrop immediately.</summary>
     public string WindowBackdropOption
@@ -204,8 +204,8 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
     private static string? OptionToBackdrop(string option)
         => option?.Trim().ToLowerInvariant();
 
-    /// <summary>Maps a stored backdrop value to its display name (null → "Mica", the app default;
-    /// unknown → "Mica").</summary>
+    /// <summary>Maps a stored backdrop value to its display name (null → "Acrylic", the app default;
+    /// unknown → "Acrylic").</summary>
     private static string BackdropToOption(string? stored)
         => stored?.Trim().ToLowerInvariant() switch
         {
@@ -214,7 +214,7 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
             "acrylic" => "Acrylic",
             "tabbed" => "Tabbed",
             "auto" => "Auto",
-            _ => "Mica"
+            _ => "Acrylic"
         };
 
     private string _languageOption = "English";
@@ -625,10 +625,10 @@ public sealed class SettingsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // Backdrop reset: back to Mica (the app default). The setter applies live.
+        // Backdrop reset: back to Acrylic (the app default). The setter applies live.
         if (name == nameof(WindowBackdropOption))
         {
-            WindowBackdropOption = "Mica";
+            WindowBackdropOption = "Acrylic";
             return;
         }
 
