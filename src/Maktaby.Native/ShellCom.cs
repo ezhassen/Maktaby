@@ -30,6 +30,15 @@ public interface IContextMenu2
     [PreserveSig] int HandleMenuMsg(uint uMsg, IntPtr wParam, IntPtr lParam);
 }
 
+[ComImport]
+[Guid("3a3dcd6c-3eab-43dc-bcde-45671ce800c8")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IDataTransferManagerInterop
+{
+    [PreserveSig] int GetForWindow(IntPtr appWindow, ref Guid riid, out IntPtr ppv);
+    [PreserveSig] int ShowShareUIForWindow(IntPtr appWindow);
+}
+
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct CMINVOKECOMMANDINFO
 {

@@ -297,7 +297,7 @@ internal static class ShellContextMenu
         return null;
     }
 
-    private static void RunAsAdmin(string path)
+    internal static void RunAsAdmin(string path)
     {
         try
         {
@@ -643,6 +643,26 @@ internal static class ShellContextMenu
         }
 
         return cleaned;
+    }
+
+    internal static HashSet<string> GetAvailableVerbs(string? path, string? pidlBase64, params string[] wanted)
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var snapshot = CreateContextMenu(path, pidlBase64);
+        if (snapshot is null)
+        {
+            return found;
+        }
+
+        foreach (string verb in wanted)
+        {
+            if (FindVerbEntry(snapshot.Entries, new[] { verb }) is not null)
+            {
+                found.Add(verb);
+            }
+        }
+
+        return found;
     }
 
     internal static bool HasVerb(string? path, string? pidlBase64, params string[] verbs)

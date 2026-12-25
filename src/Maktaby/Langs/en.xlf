@@ -558,6 +558,8 @@
   <unit id="Box.ItemMenu.DisconnectMappedDrives"><segment><source>Disconnect mapped network drives</source><target>Disconnect mapped network drives</target></segment></unit>
   <unit id="Box.ItemMenu.DisconnectConfirm"><segment><source>Disconnect all mapped network drives?</source><target>Disconnect all mapped network drives?</target></segment></unit>
   <unit id="Box.ItemMenu.EmptyRecycleBin"><segment><source>Empty Recycle Bin</source><target>Empty Recycle Bin</target></segment></unit>
+  <unit id="Box.ItemMenu.RunAsAdmin"><segment><source>Run as administrator</source><target>Run as administrator</target></segment></unit>
+  <unit id="Box.ItemMenu.SetDesktopBackground"><segment><source>Set as desktop background</source><target>Set as desktop background</target></segment></unit>
   <unit id="BoxSettings.ResetStyle"><segment><source>Reset style</source><target>Reset style</target></segment></unit>
   <unit id="BoxSettings.ResetStyleHint"><segment><source>Clear this box's overrides to use inherited/default values</source><target>Clear this box's overrides to use inherited/default values</target></segment></unit>
   <unit id="BoxSettings.Inherited"><segment><source>Inherited</source><target>Inherited</target></segment></unit>

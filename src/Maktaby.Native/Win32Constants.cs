@@ -100,6 +100,7 @@ public static class Win32Constants
     // SystemParametersInfo
     public const uint SPI_SETDESKWALLPAPER = 0x0014;
     public const uint SPIF_UPDATEINIFILE = 0x0001;
+    public const uint SPIF_SENDCHANGE = 0x0002;
 
     // WinEvents
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -134,6 +135,20 @@ public static class Win32Constants
     // DWM window attributes (dwmapi)
     public const uint DWMWA_CLOAKED = 14;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    public const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    public const int DWMWA_MICA_EFFECT = 1029;
+
+    // DWM_SYSTEMBACKDROP_TYPE values
+    public const int DWMSBT_AUTO = 0;
+    public const int DWMSBT_NONE = 1;
+    public const int DWMSBT_MAINWINDOW = 2;
+    public const int DWMSBT_TRANSIENTWINDOW = 3;
+    public const int DWMSBT_TABBEDWINDOW = 4;
+
+    // SetWindowCompositionAttribute accent policy
+    public const int WCA_ACCENT_POLICY = 19;
+    public const int ACCENT_DISABLED = 0;
+    public const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
 
     // Menus
     public const uint MF_STRING = 0x0000;

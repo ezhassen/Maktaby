@@ -9,6 +9,23 @@ namespace Maktaby.Native;
 /// generated marshaller in NativeMarshallers.cs, so their public shape stays unchanged.</summary>
 
 [StructLayout(LayoutKind.Sequential)]
+public struct AccentPolicy
+{
+    public int AccentState;
+    public int AccentFlags;
+    public uint GradientColor;
+    public int AnimationId;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WindowCompositionAttribData
+{
+    public int Attribute;
+    public IntPtr Data;
+    public int SizeOfData;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct POINT
 {
     public int X;
@@ -99,6 +116,28 @@ public struct MONITORINFO
     public RECT Monitor;
     public RECT Work;
     public uint Flags;
+}
+
+/// <summary>OPENASINFO payload for SHOpenWithDialog (all string pointers are native PCWSTR).</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct OPENASINFO
+{
+    public IntPtr pcszFile;
+    public IntPtr pcszClass;
+    public OPEN_AS_INFO_FLAGS oaifInFlags;
+}
+
+/// <summary>Flags for SHOpenWithDialog's OPENASINFO.</summary>
+[Flags]
+public enum OPEN_AS_INFO_FLAGS : uint
+{
+    OAIF_ALLOW_REGISTRATION = 0x00000001,
+    OAIF_REGISTER_EXT = 0x00000002,
+    OAIF_EXEC = 0x00000004,
+    OAIF_FORCE_REGISTRATION = 0x00000008,
+    OAIF_PATH_ONLY = 0x00000010,
+    OAIF_HIDE_REGISTRATION = 0x00000020,
+    OAIF_URL_PROTOCOL = 0x00000040,
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -27,6 +27,8 @@ public partial class FolderPortalControl : WidgetControlBase
     private int _anchorIndex = -1;
     private int _focusedIndex = -1;
     private readonly ItemRenameService _renameService = new();
+    private Win11ContextMenu? _activeItemMenu;
+    private bool HasOpenWin11Menu => _activeItemMenu is not null;
 
     public FolderPortalControl()
     {
@@ -677,7 +679,7 @@ public partial class FolderPortalControl : WidgetControlBase
     public void ClearSelectionOnDeactivate()
     {
         if (_renameService.IsEditing) return;
-        if (_dragging || _suppressDragUntilMouseUp) return;
+        if (_dragging || _suppressDragUntilMouseUp || HasOpenWin11Menu) return;
         if ((DateTime.UtcNow - _lastOpenUtc).TotalMilliseconds < 1200) return;
         ClearSelection();
     }
@@ -1545,7 +1547,7 @@ public partial class FolderPortalControl : WidgetControlBase
 
     private void Control_IsKeyboardFocusWithinChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if ((bool)e.NewValue == false && !_renameService.IsEditing && !_dragging && !_suppressDragUntilMouseUp)
+        if ((bool)e.NewValue == false && !_renameService.IsEditing && !_dragging && !_suppressDragUntilMouseUp && !HasOpenWin11Menu)
         {
             if ((DateTime.UtcNow - _lastOpenUtc).TotalMilliseconds < 1200) return;
             ClearSelection();
@@ -1747,6 +1749,7 @@ public partial class FolderPortalControl : WidgetControlBase
         if (Box is not { } box || !box.HasFolder) { return; }
         if (IsOverFolderItem(e.OriginalSource as DependencyObject)) { return; }
 
+        DismissActiveItemMenu();
         var menu = (ContextMenu?)Resources["FolderEmptySpaceMenu"];
         if (menu is null) { return; }
 
@@ -1901,6 +1904,88 @@ public partial class FolderPortalControl : WidgetControlBase
         return false;
     }
 
+    private void FolderPortal_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        if (key != Key.Apps && !(shift && key == Key.F10))
+        {
+            return;
+        }
+
+        if (_renameService.IsEditing || e.OriginalSource is TextBoxBase or PasswordBox)
+        {
+            return;
+        }
+
+        if (ShowKeyboardContextMenu())
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Opens the shared custom item menu for the focused/selected portal item.</summary>
+    public bool ShowKeyboardContextMenu()
+    {
+        if (_dragging || _suppressDragUntilMouseUp || _renameService.IsEditing)
+        {
+            return false;
+        }
+
+        if (_activeItemMenu is not null)
+        {
+            return true;
+        }
+
+        if (Box is not { } box || box.FolderItems.Count == 0)
+        {
+            return false;
+        }
+
+        FolderItemViewModel? target = null;
+        FrameworkElement? targetElement = null;
+        if (Keyboard.FocusedElement is DependencyObject focusedSource)
+        {
+            targetElement = FindItemElement(focusedSource);
+            if (targetElement?.DataContext is FolderItemViewModel focusedVm && !focusedVm.IsFilteredOut)
+            {
+                target = focusedVm;
+            }
+        }
+
+        bool hasFocusedItem = target is not null;
+        if (target is null)
+        {
+            target = box.FolderItems.FirstOrDefault(i => i.IsSelected && !i.IsFilteredOut)
+                     ?? box.FolderItems.FirstOrDefault(i => !i.IsFilteredOut);
+            if (target is null)
+            {
+                return false;
+            }
+
+            targetElement = GetItemElementAt(box.FolderItems.IndexOf(target));
+        }
+
+        int index = box.FolderItems.IndexOf(target);
+        if (!target.IsSelected)
+        {
+            SelectOnly(target);
+        }
+        else
+        {
+            _anchorIndex = index;
+        }
+
+        _focusedIndex = index;
+        DisarmDrag();
+        Helpers.ToolTipGuard.Close();
+        var window = Window.GetWindow(this);
+        var hwnd = window is not null ? new WindowInteropHelper(window).Handle : IntPtr.Zero;
+        OpenFolderItemContextMenu(target, targetElement, hwnd, keyboardInvoked: true,
+            placeAtItem: hasFocusedItem && targetElement is not null);
+        return true;
+    }
+
     private void ItemBorder_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         // Right-click that cancels a drag (or fires while one is active) only disarms; no menu.
@@ -1913,16 +1998,294 @@ public partial class FolderPortalControl : WidgetControlBase
             e.Handled = true;
             return;
         }
-        if ((sender as FrameworkElement)?.DataContext is not FolderItemViewModel vm) return;
+
+        if (sender is not FrameworkElement { DataContext: FolderItemViewModel vm } clickedElement) return;
+
+        // Explorer/Win11 behavior: an unselected item becomes the sole selection; an already
+        // selected item keeps the current multi-selection. The clicked row/tile gets focus
+        // without disturbing the selection.
+        if (!vm.IsSelected)
+        {
+            SelectOnly(vm);
+        }
+
+        if (Box is { } box)
+        {
+            _focusedIndex = box.FolderItems.IndexOf(vm);
+        }
+
+        FocusFolderMenuElement(clickedElement);
+
         DisarmDrag();
+        Helpers.ToolTipGuard.Close();
         var window = Window.GetWindow(this);
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        ShellContextMenu.ShowForPath(hwnd, vm.Path);
-        DisarmDrag();
-        WindowDragController.NoteMenuClosed();
+        var hwnd = window is not null ? new WindowInteropHelper(window).Handle : IntPtr.Zero;
+
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+        {
+            ShowClassicFolderShellMenu(vm, hwnd);
+            WindowDragController.NoteMenuClosed();
+            e.Handled = true;
+            return;
+        }
+
+        OpenFolderItemContextMenu(vm, clickedElement, hwnd, keyboardInvoked: false, placeAtItem: false);
         e.Handled = true;
     }
 
+    private void FocusFolderMenuElement(FrameworkElement element)
+    {
+        if (element is Border border)
+        {
+            border.Focus();
+        }
+        else if (element is DataGridRow row)
+        {
+            if (!row.IsKeyboardFocusWithin)
+            {
+                Keyboard.Focus(row);
+                row.Focus();
+            }
+        }
+        else if (!element.IsKeyboardFocusWithin)
+        {
+            Keyboard.Focus(element);
+            element.Focus();
+        }
+    }
+
+    private static FrameworkElement? FindItemElement(DependencyObject source)
+    {
+        if (FindDataGridRow(source) is { } row && row.DataContext is FolderItemViewModel)
+        {
+            return row;
+        }
+
+        if (FindItemBorder(source) is { } border)
+        {
+            return border;
+        }
+
+        DependencyObject? cur = source;
+        while (cur is not null)
+        {
+            if (cur is FrameworkElement { DataContext: FolderItemViewModel } fe)
+            {
+                return fe;
+            }
+
+            var visualParent = VisualTreeHelper.GetParent(cur);
+            if (visualParent is not null)
+            {
+                cur = visualParent;
+            }
+            else if (cur is FrameworkElement curFe && curFe.Parent is DependencyObject logical)
+            {
+                cur = logical;
+            }
+            else
+            {
+                cur = null;
+            }
+        }
+
+        return null;
+    }
+
+    private FrameworkElement? GetItemElementAt(int index)
+    {
+        if (Box is not { } box || index < 0 || index >= box.FolderItems.Count)
+        {
+            return null;
+        }
+
+        var vm = box.FolderItems[index];
+        if (box.FolderPortalViewMode == FolderPortalViewMode.Details)
+        {
+            DetailsGrid.ScrollIntoView(vm);
+            DetailsGrid.UpdateLayout();
+            return DetailsGrid.ItemContainerGenerator.ContainerFromItem(vm) as DataGridRow;
+        }
+
+        if (FindVisualChild<Maktaby.Controls.VirtualizingIconPanel>(IconsList) is Maktaby.Controls.VirtualizingIconPanel panel)
+        {
+            panel.BringIndexIntoView(index);
+            IconsList.UpdateLayout();
+            panel.BringIndexIntoView(index);
+            IconsList.UpdateLayout();
+        }
+
+        var cp = IconsList.ItemsControl.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        return (cp?.FindName("ItemBorder") as Border) ?? FindVisualChild<Border>(cp);
+    }
+
+    private static bool IsFolderPortalFolderItem(FolderItemViewModel item)
+    {
+        if (item.IsDirectory) return true;
+        try { return !string.IsNullOrEmpty(item.Path) && Directory.Exists(item.Path); }
+        catch { return false; }
+    }
+
+    private static ItemMenuItem ToMenuItem(FolderItemViewModel item) => new()
+    {
+        Path = item.Path ?? string.Empty,
+        DisplayName = item.DisplayName ?? string.Empty,
+        IsFolder = IsFolderPortalFolderItem(item),
+        IsVirtual = false,
+        Tag = item,
+    };
+
+    private void OpenFolderItemContextMenu(FolderItemViewModel vm, FrameworkElement? clickedElement, IntPtr hwnd,
+        bool keyboardInvoked, bool placeAtItem = false)
+    {
+        try
+        {
+            ShowRegularFolderItemWin11Menu(vm, clickedElement, hwnd, keyboardInvoked, placeAtItem);
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Warning(ex, "Showing Win11 folder portal context menu failed");
+            ShowClassicFolderShellMenu(vm, hwnd);
+            WindowDragController.NoteMenuClosed();
+        }
+    }
+
+    private void ShowRegularFolderItemWin11Menu(FolderItemViewModel clicked, FrameworkElement? clickedElement, IntPtr hwnd,
+        bool keyboardInvoked = false, bool placeAtItem = false)
+    {
+        if (Box is not { } box) return;
+
+        var selectedVms = box.FolderItems.Where(i => i.IsSelected).ToList();
+        if (selectedVms.Count == 0) selectedVms.Add(clicked);
+        var selectedItems = selectedVms.Select(ToMenuItem).ToList();
+        var clickedItem = ToMenuItem(clicked);
+
+        var host = new ItemContextMenuHost
+        {
+            CopySelected = cut => CopySelectedItems(cut, clicked),
+            Rename = (item, element) =>
+            {
+                if (item.Tag is FolderItemViewModel vm)
+                {
+                    StartRename(vm, element);
+                }
+            },
+            Delete = _ => DeleteSelected(clicked, permanent: false),
+            Open = items =>
+            {
+                var vms = items.Select(i => i.Tag).OfType<FolderItemViewModel>().ToList();
+                if (vms.Count == 1 && vms[0].IsDirectory)
+                {
+                    Box?.TryNavigateInto(vms[0]);
+                    RequestSave?.Invoke();
+                    UpdateView();
+                    if (Window.GetWindow(this) is BoxContainerWindow bcw) bcw.ManageFolderWatcher();
+                }
+                else
+                {
+                    foreach (var vm in vms)
+                    {
+                        OpenItem(vm);
+                    }
+                }
+            },
+            Properties = item =>
+            {
+                if (item.Tag is FolderItemViewModel vm)
+                {
+                    ShowProperties(vm);
+                }
+            },
+            ShowMoreOptions = _ => ShowClassicFolderShellMenu(clicked, hwnd),
+        };
+
+        var nodes = ItemContextMenuBuilder.BuildRegularMenu(selectedItems, clickedItem, host, hwnd, clickedElement);
+        var menu = new Win11ContextMenu();
+        ShowFolderPortalWin11Menu(menu, (FrameworkElement?)clickedElement ?? this, nodes, null, keyboardInvoked, placeAtItem);
+    }
+
+    private void ShowClassicFolderShellMenu(FolderItemViewModel item, IntPtr hwnd)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(item.Path))
+            {
+                ShellContextMenu.ShowForPath(hwnd, item.Path);
+            }
+        }
+        catch
+        {
+            // Classic menu failure must not take down the app.
+        }
+    }
+
+    private void DismissActiveItemMenu()
+    {
+        var previous = _activeItemMenu;
+        if (previous is null) return;
+
+        // Detach first so the old menu's close callback cannot touch the replacement's state.
+        _activeItemMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
+    }
+
+    private void FolderItemMenuClosed(Win11ContextMenu menu, FrameworkElement? target)
+    {
+        if (!ReferenceEquals(_activeItemMenu, menu))
+        {
+            return;
+        }
+
+        _dragOrigin = null;
+        _dragging = false;
+        _moved = false;
+        _gridDragRow = null;
+        _gridDragVm = null;
+        WindowDragController.NoteMenuClosed();
+
+        try
+        {
+            if (target is { IsLoaded: true } &&
+                target.DataContext is FolderItemViewModel { IsEditing: false } &&
+                Window.GetWindow(target) is { IsActive: true } &&
+                !target.IsKeyboardFocusWithin &&
+                Keyboard.FocusedElement is not TextBoxBase)
+            {
+                target.Focus();
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeItemMenu, menu))
+            {
+                _activeItemMenu = null;
+            }
+        }
+    }
+
+    private void ShowFolderPortalWin11Menu(Win11ContextMenu menu, FrameworkElement target,
+        IEnumerable<Win11MenuNode> nodes, IDisposable? resources = null,
+        bool keyboardInvoked = false, bool placeAtItem = false)
+    {
+        DismissActiveItemMenu();
+
+        _activeItemMenu = menu;
+        try
+        {
+            menu.SetContent(nodes, resources, () => FolderItemMenuClosed(menu, target));
+            menu.ShowAt(target, keyboardInvoked, useElementPlacement: placeAtItem && target is not FolderPortalControl);
+        }
+        catch
+        {
+            if (ReferenceEquals(_activeItemMenu, menu))
+            {
+                _activeItemMenu = null;
+            }
+
+            try { menu.DismissForReplacement(); } catch { }
+            throw;
+        }
+    }
 
     private void ItemBorder_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {

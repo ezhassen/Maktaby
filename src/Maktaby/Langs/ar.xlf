@@ -543,6 +543,8 @@
   <unit id="Box.ItemMenu.DisconnectMappedDrives"><segment><source>Disconnect mapped network drives</source><target>قطع اتصال محركات أقراص الشبكة المعينة</target></segment></unit>
   <unit id="Box.ItemMenu.DisconnectConfirm"><segment><source>Disconnect all mapped network drives?</source><target>هل تريد قطع اتصال جميع محركات أقراص الشبكة المعينة؟</target></segment></unit>
   <unit id="Box.ItemMenu.EmptyRecycleBin"><segment><source>Empty Recycle Bin</source><target>إفراغ سلة المحذوفات</target></segment></unit>
+  <unit id="Box.ItemMenu.RunAsAdmin"><segment><source>Run as administrator</source><target>تشغيل كمسؤول</target></segment></unit>
+  <unit id="Box.ItemMenu.SetDesktopBackground"><segment><source>Set as desktop background</source><target>تعيين كخلفية لسطح المكتب</target></segment></unit>
   <unit id="BoxSettings.ResetStyle"><segment><source>Reset style</source><target>إعادة تعيين النمط</target></segment></unit>
   <unit id="BoxSettings.ResetStyleHint"><segment><source>Clear this box's overrides to use inherited/default values</source><target>مسح تجاوزات هذا الصندوق لاستخدام القيم الموروثة/الافتراضية</target></segment></unit>
   <unit id="BoxSettings.Inherited"><segment><source>Inherited</source><target>موروث</target></segment></unit>

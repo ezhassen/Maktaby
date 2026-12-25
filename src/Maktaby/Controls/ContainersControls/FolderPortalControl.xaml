@@ -12,6 +12,7 @@
     xmlns:vm="clr-namespace:Maktaby.ViewModels"
     d:DesignHeight="300"
     d:DesignWidth="400"
+    PreviewKeyDown="FolderPortal_PreviewKeyDown"
     PreviewMouseDown="Control_PreviewMouseDown"
     PreviewMouseLeftButtonDown="Root_PreviewMouseLeftButtonDown"
     PreviewMouseLeftButtonUp="FolderPortal_PreviewMouseLeftButtonUp"

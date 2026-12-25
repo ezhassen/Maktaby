@@ -20,6 +20,9 @@
             ShadowDepth="2"
             Color="Black" />
 
+        <!--  Fallback surface; each menu instance overrides it with the live theme/backdrop brush.  -->
+        <SolidColorBrush x:Key="Win11MenuSurfaceBrush" Color="#FF2C2C2C" />
+
         <ControlTemplate x:Key="Win11MenuItemTemplate" TargetType="{x:Type MenuItem}">
             <Grid>
                 <Border
@@ -109,7 +112,7 @@
                     <Grid Margin="4,8,12,16" Background="Transparent">
                         <Border
                             Padding="0,4"
-                            Background="{DynamicResource FlyoutBackground}"
+                            Background="{DynamicResource Win11MenuSurfaceBrush}"
                             BorderBrush="{DynamicResource FlyoutBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="8"

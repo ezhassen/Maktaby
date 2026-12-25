@@ -19,6 +19,7 @@
     IsKeyboardFocusWithinChanged="BoxControl_IsKeyboardFocusWithinChanged"
     MouseLeftButtonUp="BoxControl_MouseLeftButtonUp"
     MouseMove="BoxControl_MouseMove"
+    PreviewKeyDown="BoxControl_PreviewKeyDown"
     PreviewMouseLeftButtonDown="BoxControl_PreviewMouseLeftButtonDown"
     PreviewMouseLeftButtonUp="BoxControl_PreviewMouseLeftButtonUp"
     PreviewMouseRightButtonDown="BoxControl_PreviewMouseRightButtonDown"

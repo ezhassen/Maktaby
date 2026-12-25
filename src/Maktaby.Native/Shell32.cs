@@ -110,6 +110,10 @@ public static partial class Shell32
     [LibraryImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
 
+    /// <summary>Windows 11 documented "Open with" picker (replaces rundll32 OpenAs_RunDLL).</summary>
+    [LibraryImport("shell32.dll", EntryPoint = "SHOpenWithDialog")]
+    public static partial int SHOpenWithDialog(IntPtr hwndParent, ref OPENASINFO poainfo);
+
     public static int SHCreateItemFromParsingName(
         string pszPath,
         IntPtr pbc,

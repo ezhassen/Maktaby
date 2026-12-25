@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-25
+updated: 2026-12-26
 read-when: "Working on desktop layering, Box or container behavior, box styling/roll transitions, desktop item tracking (shell watcher, rules, snapshot), or the hide-all toggle"
 ---
 
@@ -244,13 +244,18 @@ item was placed.
   Recycle-Bin drag hotspot in `BoxControl` exclude virtual items from
   `IFileOperationService.DeleteAsync` and remove them from the boxes only (virtual-only delete
   never pauses the watcher or touches the shell; filesystem items keep normal behavior).
-- **Item context menu** — `BoxControl` item right-click uses the custom Win11-style
-  `Win11ContextMenu` (top Cut/Copy/Rename/Share/Delete icon actions, Open/Open with/Copy as
+- **Item context menu** — `BoxControl` desktop items and `FolderPortalControl` items (Icons and Details/List views) use the
+  shared custom Win11-style `Win11ContextMenu` built by `ItemContextMenuBuilder` (top Cut/Copy/Rename/Share/Delete icon actions, Open/Open with/Copy as
   path/Properties, footer Show more options; Shift+right-click opens the classic menu directly).
-  Virtual shell items instead enumerate their real `IContextMenu` into the same WPF chrome so
-  special verbs (This PC Manage, Network Disconnect mapped network drives, Recycle Bin Empty
-  Recycle Bin) surface in the modern style; native COM/menu handles stay alive until close and
-  are then released.
+  Right-click preserves an already-selected multi-selection and selects only an unselected item;
+  focus loss to the popup does not clear it, and closing the menu restores focus. The Menu key /
+  Shift+F10 opens the same menu for the focused/selected item (current selection, bottom-left of
+  the focused tile or cursor fallback) with keyboard navigation. Opening a menu for another item
+  replaces the previous menu cleanly (old pending action cancelled, resources released, stale
+  asynchronous Closed callbacks ignored). Virtual shell items (Box) instead enumerate their real
+  `IContextMenu` into the same WPF chrome so special verbs (This PC Manage, Network Disconnect
+  mapped network drives, Recycle Bin Empty Recycle Bin) surface in the modern style; native
+  COM/menu handles stay alive until close and are then released.
 
 ## Known issues
 

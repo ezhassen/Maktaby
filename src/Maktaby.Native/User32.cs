@@ -563,4 +563,10 @@ public static partial class User32
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetKeyboardState([Out] byte[] keyboardState);
+
+    /// <summary>Undocumented but stable user32 composition hook used for acrylic/blur-backdrop
+    /// tints on layered/windowed surfaces (see <see cref="WindowCompositionAttribData"/> /
+    /// <see cref="AccentPolicy"/> in Maktaby.Native).</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttribData data);
 }

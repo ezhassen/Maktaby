@@ -2447,6 +2447,42 @@ public partial class BoxContainerWindow : WidgetWindow
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+
+        // Menu key / Shift+F10 opens the same custom item menu; text boxes keep their own
+        // context-menu behavior (filter box, inline rename). Route to whichever body has focus,
+        // falling back to the active tab's body.
+        if ((key == Key.Apps || (shift && key == Key.F10)) &&
+            e.OriginalSource is not TextBoxBase &&
+            e.OriginalSource is not PasswordBox &&
+            !_isRenaming &&
+            BoxContent?.HasRenamingItem != true &&
+            FolderPortalContent?.HasRenamingItem != true)
+        {
+            bool keyboardMenuHandled;
+            if (BoxContent is { IsKeyboardFocusWithin: true } focusedBox)
+            {
+                keyboardMenuHandled = focusedBox.ShowKeyboardContextMenu();
+            }
+            else if (FolderPortalContent is { IsKeyboardFocusWithin: true } focusedPortal)
+            {
+                keyboardMenuHandled = focusedPortal.ShowKeyboardContextMenu();
+            }
+            else if (_vm.ActiveBox?.BoxType == BoxType.FolderPortal && FolderPortalContent is { } activePortal)
+            {
+                keyboardMenuHandled = activePortal.ShowKeyboardContextMenu();
+            }
+            else
+            {
+                keyboardMenuHandled = BoxContent?.ShowKeyboardContextMenu() == true;
+            }
+
+            if (keyboardMenuHandled)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
 
         // Ctrl+A: select all (works even with no focused item).
         if (ctrl && key == Key.A)

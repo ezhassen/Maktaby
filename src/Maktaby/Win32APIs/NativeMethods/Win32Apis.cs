@@ -880,6 +880,162 @@ internal static class Win32Apis
         return false;
     }
 
+    /// <summary>Opens the documented Windows 11 Open With picker for a filesystem path.</summary>
+    public static bool OpenWithDialog(IntPtr hwnd, string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        IntPtr filePtr = IntPtr.Zero;
+        try
+        {
+            filePtr = Marshal.StringToHGlobalUni(path);
+            var info = new OPENASINFO
+            {
+                pcszFile = filePtr,
+                pcszClass = IntPtr.Zero,
+                oaifInFlags = OPEN_AS_INFO_FLAGS.OAIF_ALLOW_REGISTRATION |
+                              OPEN_AS_INFO_FLAGS.OAIF_REGISTER_EXT |
+                              OPEN_AS_INFO_FLAGS.OAIF_EXEC,
+            };
+            return Shell32.SHOpenWithDialog(hwnd, ref info) >= 0;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (filePtr != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(filePtr);
+            }
+        }
+    }
+
+    /// <summary>Sets the desktop wallpaper directly (fallback when no shell imaging verb is available).</summary>
+    public static bool SetDesktopWallpaper(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!System.IO.File.Exists(path))
+            {
+                return false;
+            }
+
+            IntPtr pathPtr = Marshal.StringToHGlobalUni(path);
+            try
+            {
+                return User32.SystemParametersInfoW(
+                    SPI_SETDESKWALLPAPER,
+                    0,
+                    pathPtr,
+                    SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pathPtr);
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Resolves a .lnk shortcut's target parsing path through IShellLink + IPersistFile.</summary>
+    public static string? ResolveShortcutTarget(string lnkPath)
+    {
+        if (string.IsNullOrWhiteSpace(lnkPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!System.IO.File.Exists(lnkPath))
+            {
+                return null;
+            }
+
+            var linkType = Type.GetTypeFromCLSID(Shell32.CLSID_ShellLink);
+            if (linkType is null || Activator.CreateInstance(linkType) is not IShellLink link)
+            {
+                return null;
+            }
+
+            try
+            {
+                if (link is IPersistFile persist && persist.Load(lnkPath, 0) != 0)
+                {
+                    return null;
+                }
+
+                var buffer = new System.Text.StringBuilder(1024);
+                if (link.GetPath(buffer, buffer.Capacity, IntPtr.Zero, 0) == 0 && buffer.Length > 0)
+                {
+                    return buffer.ToString();
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(link);
+            }
+        }
+        catch { }
+
+        return null;
+    }
+
+    /// <summary>Creates the WinRT DataTransferManager interop factory for the desktop Share UI.</summary>
+    public static IDataTransferManagerInterop? TryGetDataTransferManagerInterop()
+    {
+        const string className = "Windows.ApplicationModel.DataTransfer.DataTransferManager";
+        IntPtr hstring = IntPtr.Zero;
+        try
+        {
+            int hr = Combase.WindowsCreateString(className, (uint)className.Length, out hstring);
+            if (hr < 0 || hstring == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            Guid iid = typeof(IDataTransferManagerInterop).GUID;
+            hr = Combase.RoGetActivationFactory(hstring, ref iid, out IntPtr factoryPtr);
+            if (hr < 0 || factoryPtr == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            try
+            {
+                return (IDataTransferManagerInterop)Marshal.GetObjectForIUnknown(factoryPtr);
+            }
+            finally
+            {
+                Marshal.Release(factoryPtr);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hstring != IntPtr.Zero)
+            {
+                try { Combase.WindowsDeleteString(hstring); } catch { }
+            }
+        }
+    }
+
     /// <summary>Empties the Recycle Bin with the shell's normal confirmation/progress UI.</summary>
     public static bool EmptyRecycleBin(IntPtr hwnd)
     {
@@ -1803,6 +1959,115 @@ internal static class Win32Apis
         }
 
         return (flags & LVHT_NOWHERE) != 0 || item < 0;
+    }
+
+    /// <summary>True when the window has WS_EX_LAYERED. WPF transparent Popups (per-pixel
+    /// opacity) are layered; DWM's system backdrop is ignored on those, so callers use the
+    /// acrylic composition-attribute fallback instead.</summary>
+    public static bool IsWindowLayered(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            return (User32.GetWindowLong(hwnd, GWL_EXSTYLE) & (int)WS_EX_LAYERED) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Best-effort DWM system backdrop (DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_*).
+    /// Returns true when DWM accepted the attribute.</summary>
+    public static bool TrySetSystemBackdrop(IntPtr hwnd, int systemBackdropType)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            int value = systemBackdropType;
+            return DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref value, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Legacy Windows 11 21H2/22H1 Mica attribute (DWMWA_MICA_EFFECT).</summary>
+    public static bool TrySetLegacyMicaBackdrop(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            int value = 1;
+            return DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_MICA_EFFECT, ref value, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Applies a SetWindowCompositionAttribute accent policy (0 = disabled,
+    /// 4 = ACCENT_ENABLE_ACRYLICBLURBEHIND with an ABGR gradient tint).</summary>
+    public static bool TrySetWindowAccent(IntPtr hwnd, int accentState, uint gradientColor)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        IntPtr policyPtr = IntPtr.Zero;
+        try
+        {
+            var policy = new AccentPolicy
+            {
+                AccentState = accentState,
+                AccentFlags = accentState == ACCENT_ENABLE_ACRYLICBLURBEHIND ? 2 : 0,
+                GradientColor = gradientColor,
+                AnimationId = 0,
+            };
+            int size = Marshal.SizeOf<AccentPolicy>();
+            policyPtr = Marshal.AllocHGlobal(size);
+            Marshal.StructureToPtr(policy, policyPtr, false);
+            var data = new WindowCompositionAttribData
+            {
+                Attribute = WCA_ACCENT_POLICY,
+                Data = policyPtr,
+                SizeOfData = size,
+            };
+            return User32.SetWindowCompositionAttribute(hwnd, ref data) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (policyPtr != IntPtr.Zero)
+            {
+                try { Marshal.FreeHGlobal(policyPtr); } catch { }
+            }
+        }
+    }
+
+    public static bool TrySetWindowAcrylicBackdrop(IntPtr hwnd, uint gradientColor)
+        => TrySetWindowAccent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, gradientColor);
+
+    /// <summary>Removes both DWM backdrop attributes and any WCA accent policy.</summary>
+    public static bool TryClearWindowBackdrop(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        bool ok = TrySetWindowAccent(hwnd, ACCENT_DISABLED, 0);
+        try
+        {
+            int none = DWMSBT_NONE;
+            DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref none, sizeof(int));
+        }
+        catch { }
+        try
+        {
+            int off = 0;
+            DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_MICA_EFFECT, ref off, sizeof(int));
+        }
+        catch { }
+        return ok;
     }
 
     /// <summary>
