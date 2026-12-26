@@ -26,16 +26,21 @@ public sealed class WpfUpdateUi : IAppUpdateUi
 {
     private readonly IDialogService _dialogService;
     private readonly IDispatcher _dispatcher;
+    private readonly IToastNotificationService? _notifications;
     private UpdatePromptViewModel? _current;
     private Window? _currentWindow;
 
     /// <summary>Raised when the prompt's Cancel button is pressed.</summary>
     public event EventHandler? CancelRequested;
 
-    public WpfUpdateUi(IDialogService dialogService, IDispatcher dispatcher)
+    public WpfUpdateUi(
+        IDialogService dialogService,
+        IDispatcher dispatcher,
+        IToastNotificationService? notifications = null)
     {
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _notifications = notifications;
     }
 
     public async Task<UpdatePromptChoice> ShowPromptAsync(UpdateInfo update, string currentVersion)
@@ -177,10 +182,63 @@ public sealed class WpfUpdateUi : IAppUpdateUi
 
     public void ReportUpdated(string fromVersion, string toVersion)
     {
+        Dispatch(() =>
+        {
+            var title = Loc.Get("Update.UpdatedNotificationTitle");
+            var message = Loc.Get("Update.UpdatedNotificationMessage", fromVersion, toVersion);
+
+            try
+            {
+                if (_notifications is null)
+                {
+                    Logging.Log.Warning(
+                        "Update installed ({From} -> {To}) but no notification service is registered; falling back to a dialog",
+                        fromVersion, toVersion);
+                    ShowUpdatedDialog(message);
+                    return;
+                }
+
+                var outcome = _notifications.Show(title, message, static () => { });
+                switch (outcome)
+                {
+                    case ToastShowResult.Shown:
+                        Logging.Log.Information(
+                            "Update installed: toast notification shown ({From} -> {To})",
+                            fromVersion, toVersion);
+                        break;
+
+                    case ToastShowResult.Disabled:
+                        // Notifications are switched off deliberately. Respect that decision
+                        // and stay silent instead of forcing a modal dialog on the user.
+                        Logging.Log.Information(
+                            "Update installed ({From} -> {To}), but notifications are disabled - staying silent",
+                            fromVersion, toVersion);
+                        break;
+
+                    default:
+                        Logging.Log.Information(
+                            "Update installed ({From} -> {To}), but toasts are unavailable - falling back to a dialog",
+                            fromVersion, toVersion);
+                        ShowUpdatedDialog(message);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.Warning(ex, "Could not show the update-installed notification; falling back to a dialog");
+                try { ShowUpdatedDialog(message); } catch { }
+            }
+        });
+    }
+
+    /// <summary>Visible fallback used only when a toast cannot be shown (not when the user
+    /// deliberately disabled notifications).</summary>
+    private void ShowUpdatedDialog(string message)
+    {
         try
         {
             _dialogService.ShowMessageAsync(
-                Loc.Get("Update.UpdatedFrom", fromVersion, toVersion),
+                message,
                 new DialogOptions
                 {
                     Title = Loc.Get("Update.InstalledTitle"),
@@ -190,7 +248,7 @@ public sealed class WpfUpdateUi : IAppUpdateUi
         }
         catch (Exception ex)
         {
-            Logging.Log.Warning(ex, "Could not show the update-installed notification");
+            Logging.Log.Warning(ex, "Could not show the update-installed dialog fallback");
         }
     }
 

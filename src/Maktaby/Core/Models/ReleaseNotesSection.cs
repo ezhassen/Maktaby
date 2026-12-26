@@ -25,8 +25,8 @@ public sealed class ReleaseNotesSection
     public required IReadOnlyList<string> Items { get; init; }
 
     /// <summary>
-    /// Items dropped by the per-section cap. Non-zero means the list above is a summary; the
-    /// release page has the rest, so the prompt says so rather than implying that is everything.
+    /// Legacy property kept for model compatibility. The parser no longer caps sections, so
+    /// this is always 0 and <see cref="Items"/> is the complete list.
     /// </summary>
     public int HiddenItemCount { get; init; }
 }

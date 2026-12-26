@@ -59,8 +59,8 @@ public sealed class UpdatePromptViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// The parsed change list, grouped by heading. Empty when the release notes had no changes
-    /// section, in which case the card is hidden and the release page link carries the story.
+    /// The complete parsed change list, grouped by heading (not capped). Empty when the release
+    /// had no notes, in which case the card is hidden and the release page link carries the story.
     /// </summary>
     public System.Collections.ObjectModel.ObservableCollection<ReleaseNotesSectionViewModel> Sections { get; } = new();
 
@@ -215,7 +215,8 @@ public sealed class ReleaseNotesSectionViewModel
 
     public System.Collections.Generic.IReadOnlyList<string> Items { get; }
 
-    /// <summary>Items trimmed by the parser's per-section cap; 0 when nothing was hidden.</summary>
+    /// <summary>Legacy count of items trimmed by the old per-section cap; always 0 now that
+    /// the full changelog is loaded.</summary>
     public int HiddenItemCount { get; }
 
     public bool HasHiddenItems => HiddenItemCount > 0;

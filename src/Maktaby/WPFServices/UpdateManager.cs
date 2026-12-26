@@ -2,6 +2,7 @@ using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
 using Maktaby.Core.Services;
 using Maktaby.Helpers;
+using Maktaby.Settings;
 using Maktaby.ViewModels;
 using Maktaby.Win32.Services;
 using System;
@@ -147,6 +148,12 @@ public sealed class UpdateManager : IDisposable
             switch (result.Status)
             {
                 case UpdateCheckStatus.UpdateAvailable:
+                    // A beta build on Auto is offered a release (typically a newer stable
+                    // when the beta line is behind). Pin the channel to Beta now so installing
+                    // that stable build does not silently switch Auto to stable-only and
+                    // hide future beta releases.
+                    PersistBetaChannelIfAuto(settings, result.Update!);
+
                     // An explicit "check for updates" opens the prompt directly. A background
                     // check must not steal focus, so it only raises a notification and the
                     // prompt waits for the user to click it.
@@ -676,6 +683,71 @@ public sealed class UpdateManager : IDisposable
     }
 
     /// <summary>
+    /// Persists the "Auto" channel as "Beta" when the running build is a prerelease and an
+    /// update was offered (including a stable fallback). Only Auto is changed: explicit Stable
+    /// and Beta choices stay as the user set them. Returns true when the setting changed.
+    /// </summary>
+    private bool PersistBetaChannelIfAuto(UserSettings settings, UpdateInfo update)
+    {
+        if (ParseChannel(settings.UpdateChannel) != UpdateChannel.Auto) { return false; }
+        if (!SemVersion.TryParse(AppVersion.Current, out var running) || !running.IsPreRelease)
+        {
+            return false;
+        }
+
+        settings.UpdateChannel = "Beta";
+        try
+        {
+            _settingsService.Save();
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Warning(ex, "Could not persist the UpdateChannel switch from Auto to Beta");
+        }
+
+        Logging.Log.Information(
+            "Channel Auto switched to Beta for prerelease build {Current} after offering {Offered}",
+            AppVersion.Current, update.Version);
+
+        ReflectChannelChangeInOpenSettings("Beta");
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps an already-open Settings window truthful when the updater changes the persisted
+    /// channel behind it (otherwise pressing Save in that window would write the stale "Auto"
+    /// value back). Only replaces a still-Auto selection so an unsaved user edit is not
+    /// clobbered. A new Settings window loads the saved value on its own.
+    /// </summary>
+    private void ReflectChannelChangeInOpenSettings(string channel)
+    {
+        var app = System.Windows.Application.Current;
+        if (app is null) { return; }
+
+        void Apply()
+        {
+            foreach (System.Windows.Window window in app.Windows)
+            {
+                if (window.DataContext is SettingsViewModel vm
+                    && ParseChannel(vm.UpdateChannel) == UpdateChannel.Auto)
+                {
+                    vm.UpdateChannel = channel;
+                }
+            }
+        }
+
+        try
+        {
+            if (app.Dispatcher.CheckAccess()) { Apply(); }
+            else { app.Dispatcher.BeginInvoke(Apply); }
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.Warning(ex, "Could not refresh the open Settings window after the channel change");
+        }
+    }
+
+    /// <summary>
     /// Called once at startup, after the loading dialog. Reports a version transition left by a
     /// previous install, then kicks the first check if enabled.
     /// </summary>
@@ -684,7 +756,16 @@ public sealed class UpdateManager : IDisposable
         var pending = UpdateInstaller.ConsumePendingMarker();
         if (pending is { } transition)
         {
-            _ui.ReportUpdated(transition.From, transition.To);
+            try
+            {
+                _ui.ReportUpdated(transition.From, transition.To);
+            }
+            catch (Exception ex)
+            {
+                // The marker was already deleted by ConsumePendingMarker; a failed notification
+                // must not block the first update check.
+                Logging.Log.Warning(ex, "Could not report the completed update");
+            }
         }
 
         if (_settingsService.UserSettings.CheckForUpdatesOnStartup)

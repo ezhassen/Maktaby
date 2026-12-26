@@ -1,7 +1,7 @@
 ---
 status: implemented
 qa: pending
-updated: 2026-12-19
+updated: 2026-12-26
 read-when: "Changing the in-app update checker, update channels, installer download/verification or the update prompt"
 ---
 
@@ -13,11 +13,16 @@ Status: **implemented 2026-10-01.** Plan is live; the remaining open items are b
 
 1. **Interval: every 6 hours** (plus once at startup, after the loading dialog).
 2. **Channel: `Auto` by default** — follows the *installed* version (a beta install tracks
-   betas, a stable install tracks stable), and the user can override to Stable or Beta in
-   Settings → Updates. **The two channels are a strict partition** (revised after the first
-   implementation): `Beta` offers *only* prereleases and never a stable release, so a beta
-   tester is not silently moved onto the stable line — promoting is their decision, made by
-   switching the channel.
+   the beta line, a stable install tracks stable only), and the user can override to Stable or
+   Beta in Settings → Updates. Revised 2026-12-26: `Beta` (and `Auto` on a prerelease build)
+   now considers **both prereleases and stable releases** and offers the highest SemVer newer
+   than the running build. If the beta series has no newer release but a newer stable exists,
+   that stable release is offered as a fallback; if a newer beta exists too, the highest
+   overall version wins. `Stable` remains stable-only. When `Auto` is active on a prerelease
+   build and an update is offered, the updater **persists `UpdateChannel` as `Beta`** (via
+   `ISettingsService.Save`, refreshing an open Settings window or the next one) so installing
+   a stable fallback does not leave Auto tracking stable-only and future beta releases keep
+   appearing. Explicit `Stable`/`Beta` choices are never rewritten.
 3. **Announcement: a non-blocking window** showing the current version and the new version's
    info, with exactly three actions — **Update Later**, **Update Now**, **Skip this Version**.
    Skipping confirms with an info dialog, records the version, and the checker stops offering it.
@@ -38,18 +43,27 @@ repo answers 404 and every check returns `Unavailable`.
 
 1. On startup (after the loading dialog) and every **6 h**, query the GitHub Releases API
    for the newest release on the user's chosen channel.
-2. If it is newer than the running version → notify. Tray balloon first (non-blocking);
-   clicking it opens a dialog offering:
-   - **Download and install now** (interactive installer wizard)
-   - **Download and install silently** (`/VERYSILENT`)
-   - **Remind me later**
+2. If it is newer than the running version → notify. A Windows toast notification first
+   (non-blocking; disabled notifications stay silent, unavailable toasts fall back to the
+   prompt); clicking it opens a non-blocking prompt offering:
+   - **Update now** (downloads, verifies and runs the installer silently)
+   - **Later**
    - **Skip this version** (records the version so it stops asking)
 3. Download to `%LocalAppData%\Maktaby\Updates\`, **verify SHA-256** against the `digest`
    field the API returns per asset (confirmed present: `sha256:<hex>`), then launch it.
 4. Write a "pending update" marker *before* launching the installer — the installer kills
    Maktaby.exe (`installer.iss` `PrepareToInstall` taskkills it), so nothing may be written
    after that point.
-5. On the next start, if the marker is present → "Updated from **X** to **Y**", then delete it.
+5. On the next start, if the marker is present → delete it and show a **toast notification**
+   ("Maktaby updated" / "Updated from **X** to **Y**") through `IToastNotificationService`
+   instead of a modal message box. If notifications are deliberately disabled, stay silent
+   and log; if toasts are unavailable or the service throws, fall back to the existing dialog
+   and still delete the marker.
+6. Release notes in the prompt show the **complete changelog** of the offered release
+   (`ReleaseNotesParser` has no per-section item cap, keeps all headings/sections and links,
+   and parses the whole body when no "Changes" heading exists). The prompt renders it in a
+   height-capped, focusable scrollable read-only area with scrollbar, mouse-wheel and keyboard
+   scrolling so long text is never clipped.
 
 The installer already relaunches the app after install (`ShouldLaunchApp` returns
 `WasRunning`), so step 5 lands in a fresh process without extra plumbing.
@@ -65,7 +79,20 @@ Version comparison is **SemVer with prerelease ordering**, not string compare:
 | `1.0.33` | `1.0.32-beta.6` | no update (beta channel must not downgrade) |
 | `1.0.32-beta.9` | `1.0.32-beta.10` | update (numeric, not lexicographic) |
 
-Channel filter: `Stable` ignores `prerelease: true`; `Beta` accepts both.
+Channel selection (revised 2026-12-26): `Stable` ignores `prerelease: true` and offers the
+highest SemVer stable release newer than current. `Beta` (and `Auto` resolving to Beta for a
+prerelease build) accepts **both** `prerelease: true` and stable releases and picks the highest
+SemVer version strictly newer than current, regardless of API publication order. Examples:
+
+| Running | Available | Result |
+| --- | --- | --- |
+| `1.0.42-beta.3` | `1.0.42-beta.2`, `1.0.42` | offer `1.0.42` (stable fallback) |
+| `1.0.42-beta.3` | `1.0.42-beta.4`, `1.0.43` | offer `1.0.43` (highest SemVer) |
+| `1.0.42-beta.3` | `1.0.42-beta.4`, `1.0.42` | offer `1.0.42` (stable > same-version beta) |
+| `1.0.43` (stable) on Auto/Stable | `1.0.44-beta.1` | no update (stable-only channel) |
+
+The offered `UpdateInfo` always carries the metrics (version, tag, URL, SHA-256, size,
+`IsPreRelease`, notes) of the release actually selected.
 
 ## Files
 
@@ -74,15 +101,18 @@ Channel filter: `Stable` ignores `prerelease: true`; `Beta` accepts both.
 | `Core/Models/UpdateInfo.cs` | `UpdateChannel`, `UpdateInfo`, `UpdateCheckResult` — pure models |
 | `Core/Interfaces/IUpdateService.cs` | `Task<UpdateInfo?> CheckAsync(UpdateChannel, CancellationToken)` |
 | `Core/Services/SemVersion.cs` | parse + compare. No package — SemVer needs no dependency here |
-| `Core/Services/UpdateService.cs` | HTTP call, JSON parse, channel filter, version compare |
-| `Core/Services/UpdateInstaller.cs` | download, SHA-256 verify, write marker, launch installer |
+| `Core/Services/UpdateService.cs` | HTTP call, JSON parse, highest-SemVer channel selection, version compare |
+| `Core/Services/ReleaseNotesParser.cs` | full release-notes parse: all sections/bullets/links, no cap |
+| `Helpers/UpdateInstaller.cs` | download, SHA-256 verify, write/consume marker, launch installer |
+| `WPFServices/UpdateManager.cs` | checks, Auto→Beta persistence, install flow, startup report |
+| `WPFServices/WpfUpdateUi.cs` | prompt window, results dialogs, post-update toast notification |
 | `Helpers/AppVersion.cs` | current version; **extract** the existing logic out of `AboutView.xaml.cs:47-55` so there is one reader |
 | `Settings/UserSettings.cs` | `UpdateChannel`, `UpdateSkippedVersion` |
-| `ViewModels/UpdateViewModel.cs` | notify/download state, progress |
-| `Views/AppWindows/UpdateDialog.xaml(.cs)` | the offer dialog (Wpf.Ui `ContentDialog`, own `AppFluentWindow`) |
-| `Views/AppWindows/SettingsView.xaml` | new "Updates" section |
-| `Controls/TrayIconUI.xaml.cs` | "Check for updates" menu item + balloon |
-| `App.xaml.cs` | start checker, 6 h timer, post-update marker on startup |
+| `ViewModels/UpdatePromptViewModel.cs` | prompt state, progress, release-note sections |
+| `Views/AppWindows/UpdatePromptView.xaml(.cs)` | the non-blocking offer prompt with scrollable full changelog |
+| `Views/AppWindows/SettingsView.xaml` | "Updates" section |
+| `Controls/TrayIconUI.xaml.cs` | "Check for updates" menu item (plus debug background check) |
+| `App.xaml.cs` | service registration, start checker after loading dialog |
 
 New NuGet: **none.** `System.Net.Http` + `System.Text.Json` are in the framework.
 Keeps the package surface as `AGENTS.md` requires.
@@ -109,9 +139,11 @@ All four resolved — see Decisions above.
 ## Shipping state
 
 Shipped: `SemVersion` precedence, `UpdateService` API flow, SHA-256 gate, 6-hour/startup checks
-gated behind the loading dialog, `Auto`/`Stable`/`Beta` channels, non-blocking prompt
-(Update later / Update now / Skip this version), pending-update marker, and tray/Settings update
-entry points.
+gated behind the loading dialog, `Auto`/`Stable`/`Beta` channels (Beta/Auto-beta picks the
+highest release across prereleases and stable, with Auto→Beta persistence for prerelease
+builds), non-blocking prompt with the full scrollable changelog (Update later / Update now /
+Skip this version), pending-update marker reported as a toast notification on next launch,
+and tray/Settings update entry points.
 
 - [ ] **Authenticode verification — deliberately NOT implemented.** See below.
 - [ ] Manual pass in the running app (window, buttons, install flow) — user's call

@@ -80,23 +80,34 @@ internal static class UpdateInstaller
         }
     }
 
-    /// <summary>Reads and clears the marker. Returns (from, to) or null when there is none.</summary>
+    /// <summary>Reads and clears the marker. Returns (from, to) or null when there is none.
+    /// The marker file is always removed when present, even if reading yields no usable
+    /// transition, so a stale marker cannot trigger again on every future launch.</summary>
     public static (string From, string To)? ConsumePendingMarker()
     {
+        var path = Path.Combine(MarkerDirectory, "pending-update.txt");
         try
         {
-            var path = Path.Combine(MarkerDirectory, "pending-update.txt");
             if (!File.Exists(path)) { return null; }
 
             var lines = File.ReadAllLines(path);
-            File.Delete(path);
-
             if (lines.Length < 2) { return null; }
             return (lines[0].Trim(), lines[1].Trim());
         }
         catch
         {
             return null;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(path)) { File.Delete(path); }
+            }
+            catch
+            {
+                // Best effort: a locked marker must never crash startup.
+            }
         }
     }
 

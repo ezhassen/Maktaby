@@ -135,57 +135,68 @@ public sealed class UpdateService : IUpdateService, IDisposable
             return Fail("No releases returned.");
         }
 
+        ReleaseDto? bestRelease = null;
+        SemVersion? bestVersion = null;
+
         foreach (var release in releases)
         {
             if (release.Draft) { continue; }
 
-            // The two channels are a strict partition, not a subset of each other:
-            //   Stable -> only published releases
-            //   Beta   -> only pre-releases
-            // Beta deliberately EXCLUDES stable releases. Accepting them would mean a beta
-            // tester is silently moved onto the stable line by a version they never opted
-            // into - the release workflow's "promote" step is the user's decision to make,
-            // made by switching the channel, not something a background check should do.
-            if (release.Prerelease != (effective == UpdateChannel.Beta)) { continue; }
+            // Stable is stable-only. Beta (and Auto resolved to Beta for a prerelease build)
+            // considers BOTH prereleases and stable releases: if the beta series has no newer
+            // release but a newer stable exists, that stable is the best available upgrade
+            // (and if a newer beta exists, SemVer ordering picks the highest overall).
+            if (effective == UpdateChannel.Stable && release.Prerelease) { continue; }
 
             if (!SemVersion.TryParse(release.TagName, out var candidate)) { continue; }
 
-            // Drafts and non-upgrades are not "newer", so keep walking back through history
-            // rather than stopping at the first release the API returned.
+            // Drafts and non-upgrades are not "newer". Keep scanning every release and pick
+            // the highest SemVer newer than the running build rather than trusting API order
+            // (published order can differ from version order across channels).
             if (!current.IsOlderThan(candidate)) { continue; }
 
-            var asset = SelectInstaller(release.Assets);
-            if (asset is null)
+            if (bestVersion is null || candidate.CompareTo(bestVersion) > 0)
             {
-                // Name what was actually looked for: "no installer" and "no installer for a
-                // self-contained copy of an x64 build" are different bugs to go looking for.
-                var running = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
-                return Fail($"Release {release.TagName} has no '{InstallerAssetSuffix(running, InstallFlavorInfo.Current)}' asset.");
+                bestVersion = candidate;
+                bestRelease = release;
             }
+        }
 
-            if (!string.IsNullOrWhiteSpace(skippedVersion) &&
-                SemVersion.TryParse(skippedVersion, out var skipped) &&
-                skipped.CompareTo(candidate) == 0)
-            {
-                // "Skip this version" applies to exactly this version, not to everything newer.
-                return new UpdateCheckResult
-                {
-                    Status = UpdateCheckStatus.Skipped,
-                    Update = BuildInfo(release, candidate, asset),
-                };
-            }
+        if (bestRelease is null || bestVersion is null)
+        {
+            return new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate };
+        }
 
+        var asset = SelectInstaller(bestRelease.Assets);
+        if (asset is null)
+        {
+            // Name what was actually looked for: "no installer" and "no installer for a
+            // self-contained copy of an x64 build" are different bugs to go looking for.
+            var running = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
+            return Fail($"Release {bestRelease.TagName} has no '{InstallerAssetSuffix(running, InstallFlavorInfo.Current)}' asset.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(skippedVersion) &&
+            SemVersion.TryParse(skippedVersion, out var skipped) &&
+            skipped.CompareTo(bestVersion) == 0)
+        {
+            // "Skip this version" applies to exactly this version, not to everything newer.
             return new UpdateCheckResult
             {
-                Status = UpdateCheckStatus.UpdateAvailable,
-                Update = BuildInfo(release, candidate, asset),
+                Status = UpdateCheckStatus.Skipped,
+                Update = BuildInfo(bestRelease, bestVersion, asset),
             };
         }
 
-        return new UpdateCheckResult { Status = UpdateCheckStatus.UpToDate };
+        return new UpdateCheckResult
+        {
+            Status = UpdateCheckStatus.UpdateAvailable,
+            Update = BuildInfo(bestRelease, bestVersion, asset),
+        };
     }
 
-    /// <summary>Auto follows the installed build: a beta install keeps getting betas.</summary>
+    /// <summary>Auto follows the installed build: a beta install tracks the beta line (which
+    /// also accepts a newer stable fallback), a stable install tracks stable only.</summary>
     private static UpdateChannel ResolveChannel(UpdateChannel requested, SemVersion current)
     {
         if (requested != UpdateChannel.Auto) { return requested; }
@@ -322,8 +333,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
     }
 
     /// <summary>
-    /// Plain-text form of the parsed notes, for callers that want a single string. Caps the item
-    /// count: this is a preview, and the prompt renders <see cref="UpdateInfo.Notes"/> instead.
+    /// Plain-text form of the complete parsed notes, for callers that want a single string.
+    /// The prompt renders <see cref="UpdateInfo.Notes"/> instead; neither is truncated.
     /// </summary>
     private static string? Flatten(IReadOnlyList<ReleaseNotesSection> notes)
     {

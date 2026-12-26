@@ -2,21 +2,22 @@ using System;
 
 namespace Maktaby.Core.Models;
 
-/// <summary>Which releases the update checker is willing to offer. The two real channels are
-/// a strict partition: Stable and Beta never overlap, so neither can leak into the
-/// other.</summary>
+/// <summary>Which releases the update checker is willing to offer.</summary>
 public enum UpdateChannel
 {
-    /// <summary>Follow the installed build: a prerelease install tracks prereleases, a
-    /// stable install tracks stable releases. This is the default.</summary>
+    /// <summary>Follow the installed build: a prerelease install tracks the beta line
+    /// (which can also fall back to a newer stable release), a stable install tracks stable
+    /// releases only. This is the default. When a beta install is offered an update while
+    /// this is Auto, the persisted setting is switched to Beta so future beta releases keep
+    /// appearing even after installing a stable fallback.</summary>
     Auto = 0,
 
     /// <summary>Only published, non-prerelease releases.</summary>
     Stable = 1,
 
-    /// <summary>Only pre-releases. Stable releases are NOT offered here, so a beta
-    /// tester stays on the beta line until they deliberately switch this to
-    /// <see cref="Stable"/> (or install a stable build).</summary>
+    /// <summary>The beta line: choose the highest SemVer release newer than the installed
+    /// build across both pre-releases and stable releases, so a beta tester is not stranded
+    /// when the beta series has no newer build but a newer stable release exists.</summary>
     Beta = 2,
 }
 
@@ -47,13 +48,15 @@ public sealed class UpdateInfo
     public required string ReleasePageUrl { get; init; }
 
     /// <summary>
-    /// The parsed change list, grouped by heading. Empty when the release body has no changes
-    /// section, which is normal - the prompt then shows the release page link alone.
+    /// The parsed change list, grouped by heading. Contains every item in the offered
+    /// release's changelog (no per-section cap and no dropped sections); empty when the
+    /// release body is blank, in which case the prompt shows the release page link alone.
     /// </summary>
     public IReadOnlyList<ReleaseNotesSection> Notes { get; init; } = Array.Empty<ReleaseNotesSection>();
 
     /// <summary>
     /// Flat plain-text version of <see cref="Notes"/>, for anything that wants one string.
+    /// Not truncated.
     /// </summary>
     public string? ReleaseNotes { get; init; }
 }

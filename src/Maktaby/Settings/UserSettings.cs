@@ -209,7 +209,10 @@ public class UserSettings
     #region Updates
 
     /// <summary>Stored as "Auto" / "Stable" / "Beta". Auto (the default) follows the installed
-    /// build: a prerelease install tracks prereleases, a stable install tracks stable.</summary>
+    /// build: a prerelease install tracks the beta line (which may fall back to a newer stable
+    /// release), a stable install tracks stable releases. When an update is offered to a
+    /// prerelease build on Auto, the updater persists this as "Beta" so future beta releases
+    /// keep being offered after installing a stable fallback.</summary>
     [Category("Updates"), DefaultValue("Auto")]
     public string UpdateChannel { get; set; } = "Auto";
 

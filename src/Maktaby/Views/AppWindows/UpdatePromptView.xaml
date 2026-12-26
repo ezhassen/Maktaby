@@ -9,6 +9,7 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="{loc:LocKey Update.Title}"
     Width="520"
+    MaxHeight="760"
     SizeToContent="Height"
     MinWidth="440"
     ResizeMode="NoResize"
@@ -57,21 +58,25 @@
                 Visibility="{Binding PublishedText, Converter={StaticResource StringToVisibilityConverter}}" />
         </StackPanel>
 
-        <!--  Release notes: the changes, grouped by heading. Scrollable with a capped height so a
-              long changelog cannot grow the window past the screen. The old version bound a raw
-              monospace TextBlock to the first five lines of the release body, which on the notes
-              we generate are the download table - the user saw links and no changes at all.  -->
+        <!--  Release notes: the FULL changelog, grouped by heading. The border caps the area's
+              height inside the dialog and the focusable ScrollViewer provides scrollbar,
+              mouse-wheel and keyboard scrolling, so a long changelog is never clipped.  -->
         <Border
             Grid.Row="2"
             Margin="20,12,20,0"
-            MaxHeight="220"
+            MaxHeight="320"
             Padding="12"
             Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="6"
             Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibilityConverter}}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+            <ScrollViewer
+                Padding="0,0,6,0"
+                CanContentScroll="False"
+                Focusable="True"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
                 <ItemsControl ItemsSource="{Binding Sections}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

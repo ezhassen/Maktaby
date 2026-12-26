@@ -2,21 +2,14 @@ using Maktaby.Core.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Maktaby.Core.Services;
 
 /// <summary>
-/// Turns a GitHub release body into the few lines a user actually wants: what changed.
+/// Turns a GitHub release body into the complete, display-ready change list.
 /// </summary>
 /// <remarks>
-/// <para>
-/// This exists because the previous behaviour took the first five non-empty lines that did not
-/// start with <c>**</c>. On the notes the release workflow generates, those five lines are the
-/// title, the pre-release caveat, and the <em>download table</em> - a header row and two separator
-/// rows. The user was shown a table of links and never saw a single change.
-/// </para>
 /// <para>
 /// The body we generate has this shape:
 /// <code>
@@ -25,9 +18,9 @@ namespace Maktaby.Core.Services;
 /// **Download**
 /// | Asset | Size | ... |
 /// **SHA-256**
-/// \`\`\`
+/// ```
 /// abc123  Maktaby-....exe
-/// \`\`\`
+/// ```
 /// ### Changes
 /// **Highlights**
 /// - feat: add a thing
@@ -36,13 +29,16 @@ namespace Maktaby.Core.Services;
 /// **Internal**
 /// - chore: bump something
 /// </code>
-/// so the parser deliberately reads only what follows <c>### Changes</c>, and drops everything
-/// that is not a bullet or a heading. It stays tolerant: a body without a Changes heading yields
-/// nothing rather than throwing, because the prompt degrades to "see the release page".
+/// so the parser reads everything that follows <c>### Changes</c> (or the whole body when a
+/// release has no Changes heading) and keeps every heading and bullet. It never drops
+/// sections or caps the number of bullets: the prompt scrolls the full changelog instead of
+/// showing a truncated preview.
 /// </para>
 /// <para>
-/// <b>Internal is dropped.</b> Dependency bumps and CI edits are real changes, but they are not
-/// news, and a user reading an update prompt is skimming for what might affect them.
+/// Markdown scaffolding is cleaned only where it would make the text unreadable in a plain
+/// text prompt; link targets and bullet text are preserved. The parser stays tolerant: a
+/// blank body yields nothing rather than throwing, and the prompt degrades to the release
+/// page link.
 /// </para>
 /// </remarks>
 public static class ReleaseNotesParser
@@ -53,18 +49,9 @@ public static class ReleaseNotesParser
         "changes", "what's changed", "whats changed", "change log", "changelog",
     };
 
-    /// <summary>Section headings that exist for maintainers, not for users.</summary>
-    private static readonly string[] InternalHeadings =
-    {
-        "internal", "chores", "infra", "build", "ci",
-    };
-
-    private const int MaxItemsPerSection = 6;
-
-    // Markdown to strip from an item. Links become their label: a bullet that reads as a URL is
-    // noise in a 300px-wide dialog, and the section heading already told you what it was.
-    private static readonly Regex LinkPattern = new(@"\[[^\]]*\]\((?<url>[^)]*)\)", RegexOptions.Compiled);
-    private static readonly Regex BareUrlPattern = new(@"https?://\S+", RegexOptions.Compiled);
+    // Markdown links keep both the label and the target: dropping either loses information.
+    private static readonly Regex LinkPattern = new(
+        @"\[(?<label>[^\]]*)\]\((?<url>[^)]*)\)", RegexOptions.Compiled);
     private static readonly Regex ConventionalPrefix = new(
         @"^(?<type>[a-z]+)(\((?<scope>[^)]*)\))?!?:\s*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -79,12 +66,17 @@ public static class ReleaseNotesParser
         var lines = body.Replace("\r\n", "\n").Split('\n');
 
         int start = FindChangesStart(lines);
-        if (start < 0) { return Array.Empty<ReleaseNotesSection>(); }
+        bool hasChangesHeading = start >= 0;
+        if (!hasChangesHeading)
+        {
+            // Hand-written releases often omit a "Changes" heading. Parse the whole body
+            // instead of returning nothing and losing the entire changelog.
+            start = 0;
+        }
 
         var sections = new List<ReleaseNotesSection>();
         string? title = null;
         var items = new List<string>();
-        int hidden = 0;
         bool inFence = false;
 
         void Flush()
@@ -96,12 +88,11 @@ public static class ReleaseNotesParser
                 {
                     Title = title,
                     Items = items.ToArray(),
-                    HiddenItemCount = hidden,
+                    HiddenItemCount = 0,
                 });
             }
             title = null;
             items.Clear();
-            hidden = 0;
         }
 
         for (int i = start; i < lines.Length; i++)
@@ -110,8 +101,8 @@ public static class ReleaseNotesParser
 
             if (line.StartsWith("```", StringComparison.Ordinal))
             {
-                // The SHA-256 block lives up here in some bodies. Its contents are hashes, and
-                // rendering 64 hex characters per installer as a bullet helps nobody.
+                // Fenced blocks in the generated body hold SHA-256 hashes, and rendering 64
+                // hex characters per installer as a bullet helps nobody.
                 inFence = !inFence;
                 continue;
             }
@@ -125,15 +116,20 @@ public static class ReleaseNotesParser
             if (heading is not null)
             {
                 Flush();
-                if (!IsInternal(heading)) { title = heading; }
+                title = heading;
                 continue;
             }
 
-            var item = BulletText(line);
+            var item = BulletText(line) ?? ParagraphText(line);
             if (item is not null)
             {
-                if (title is null) { continue; }   // stray bullet with no section: skip
-                if (items.Count >= MaxItemsPerSection) { hidden++; continue; }
+                if (title is null)
+                {
+                    // Text with no heading: only a fallback body (no Changes heading) has
+                    // nowhere else to go, so give it an implicit section instead of losing it.
+                    if (hasChangesHeading) { continue; }
+                    title = "Changes";
+                }
                 items.Add(item);
             }
         }
@@ -189,30 +185,44 @@ public static class ReleaseNotesParser
         return text.Length == 0 ? null : text;
     }
 
-    private static bool IsInternal(string heading) =>
-        InternalHeadings.Contains(heading.Trim().ToLowerInvariant());
+    /// <summary>
+    /// Plain prose lines inside a changes section are kept as items too, so hand-written
+    /// release notes (which are not only bullets) are not silently discarded.
+    /// </summary>
+    private static string? ParagraphText(string line)
+    {
+        if (line.StartsWith(">", StringComparison.Ordinal)) { return null; }
+        if (line.StartsWith("<", StringComparison.Ordinal)) { return null; }
+        if (line.All(c => c is '-' or '*' or '_' or ' ')) { return null; }   // horizontal rule
+        var text = Clean(line);
+        return text.Length == 0 ? null : text;
+    }
 
     private static bool IsCompareFooter(string line) =>
         line.StartsWith("[Compare", StringComparison.OrdinalIgnoreCase) ||
         line.StartsWith("**Full Changelog", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Markdown and conventional-commit scaffolding off one bullet.</summary>
+    /// <summary>Markdown and conventional-commit scaffolding off one item, without dropping
+    /// content (links, issue references and trailing details are preserved).</summary>
     private static string Clean(string text)
     {
         // "... (scope): subject" -> "subject". The type is already encoded by the section it is in,
         // so "fix: " in front of a bullet under Fixed is pure noise.
         text = ConventionalPrefix.Replace(text, string.Empty);
 
-        text = LinkPattern.Replace(text, "${url}");
-        text = BareUrlPattern.Replace(text, string.Empty);
+        text = LinkPattern.Replace(text, match =>
+        {
+            var label = match.Groups["label"].Value.Trim();
+            var url = match.Groups["url"].Value.Trim();
+            if (url.Length == 0) { return label; }
+            if (label.Length == 0 || string.Equals(label, url, StringComparison.Ordinal)) { return url; }
+            return $"{label} ({url})";
+        });
+
         text = text.Replace("`", string.Empty);
         text = text.Replace("**", string.Empty).Replace("*", string.Empty);
 
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-        // "(#123)" issue references and a trailing full stop read badly in a one-line bullet.
-        text = Regex.Replace(text, @"\s*\(#\d+\)", string.Empty);
-        text = text.TrimEnd('.').Trim();
 
         return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
     }
