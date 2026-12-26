@@ -205,28 +205,6 @@
             </Grid.ColumnDefinitions>
 
             <TabControl Grid.Column="0">
-                <TabControl.Resources>
-                    <ContextMenu x:Key="EditorMenu" Opened="EditorMenu_Opened">
-                        <MenuItem
-                            Click="EditorCut_Click"
-                            Header="{loc:LocKey WidgetData.Cut}"
-                            InputGestureText="Ctrl+X" />
-                        <MenuItem
-                            Click="EditorCopy_Click"
-                            Header="{loc:LocKey WidgetData.Copy}"
-                            InputGestureText="Ctrl+C" />
-                        <MenuItem
-                            x:Name="MenuEditPaste"
-                            Click="EditorPaste_Click"
-                            Header="{loc:LocKey WidgetData.Paste}"
-                            InputGestureText="Ctrl+V" />
-                        <Separator />
-                        <MenuItem
-                            Click="EditorSelectAll_Click"
-                            Header="{loc:LocKey WidgetData.SelectAll}"
-                            InputGestureText="Ctrl+A" />
-                    </ContextMenu>
-                </TabControl.Resources>
                 <TabItem Header="{loc:LocKey WidgetData.HTML}">
                     <Grid>
                         <Border
@@ -238,7 +216,6 @@
                                 x:Name="HtmlBox"
                                 Padding="6,4"
                                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                ContextMenu="{StaticResource EditorMenu}"
                                 Document="{Binding HtmlDocument}"
                                 FontFamily="Consolas"
                                 FontSize="12"
@@ -263,7 +240,6 @@
                                 x:Name="CssBox"
                                 Padding="6,4"
                                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                ContextMenu="{StaticResource EditorMenu}"
                                 Document="{Binding CssDocument}"
                                 FontFamily="Consolas"
                                 FontSize="12"
@@ -288,7 +264,6 @@
                                 x:Name="JsBox"
                                 Padding="6,4"
                                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                ContextMenu="{StaticResource EditorMenu}"
                                 Document="{Binding JsDocument}"
                                 FontFamily="Consolas"
                                 FontSize="12"

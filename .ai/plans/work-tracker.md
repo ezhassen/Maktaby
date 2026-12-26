@@ -1,6 +1,6 @@
 ---
 status: reference
-updated: 2026-12-19
+updated: 2026-12-26
 read-when: "Picking up open work or recording a new todo or ticket"
 ---
 
@@ -30,6 +30,13 @@ committed manifest and stamps version, per-architecture hashes and release date 
 
 - [ ] Hands-off A/B, engine off: hide the clock widget, leave the mouse alone 60 s, read Task
   Manager -> Details -> `Maktaby` CPU.
+
+## Win11 context menu migration
+
+- [x] Migrate all remaining app menus and the tray menu to the custom `Controls/Win11ContextMenu`
+  host (tray, BoxContainerWindow, Box/FolderPortal empty space + FolderPortal header, widget
+  windows, WidgetDataWindow editors, Performance Monitor grid, DesktopSurface marquee); details and
+  the intentionally-left OS/standard-text menus are listed in `architecture/windows-and-ui.md`.
 
 ## TICKET
 

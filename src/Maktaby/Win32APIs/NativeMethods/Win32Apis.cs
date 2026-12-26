@@ -2008,6 +2008,50 @@ internal static class Win32Apis
         }
     }
 
+    /// <summary>Reads back DWMWA_SYSTEMBACKDROP_TYPE (diagnostics: verify DWM accepted the backdrop).</summary>
+    public static int GetSystemBackdrop(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return -1;
+        try
+        {
+            return DwmApi.DwmGetWindowAttribute(hwnd, (uint)DWMWA_SYSTEMBACKDROP_TYPE, out int value, sizeof(int)) == 0
+                ? value
+                : -1;
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    public static bool TrySetWindowCornerPreference(IntPtr hwnd, int preference)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            int value = preference;
+            return DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TrySetWindowImmersiveDarkMode(IntPtr hwnd, bool isDark)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            int value = isDark ? 1 : 0;
+            return DwmApi.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int)) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>Applies a SetWindowCompositionAttribute accent policy (0 = disabled,
     /// 4 = ACCENT_ENABLE_ACRYLICBLURBEHIND with an ABGR gradient tint).</summary>
     public static bool TrySetWindowAccent(IntPtr hwnd, int accentState, uint gradientColor)

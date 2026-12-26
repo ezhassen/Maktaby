@@ -26,20 +26,6 @@
         <conv:TileSizeToSizeConverter x:Key="TileSize" />
         <conv:BoolToVisibilityConverter x:Key="BoolVis" />
 
-        <!--
-            Empty-surface menu. A right-click ON a row still shows the native shell menu. Here
-            the paste is a real file copy/move into the portal's folder, done by the shell.
-            The header is set in code rather than with LocKey: the markup extension throws an
-            opaque MC1000 ("value cannot be null, key") at XAML compile time in THIS file
-            while the identical construct compiles fine in BoxControl.xaml.
-        -->
-        <ContextMenu x:Key="FolderEmptySpaceMenu" Opened="FolderEmptySpaceMenu_Opened">
-            <MenuItem Click="FolderEmptySpacePaste_Click" InputGestureText="Ctrl+V">
-                <MenuItem.Icon>
-                    <ui:SymbolIcon FontSize="16" Symbol="Clipboard20" />
-                </MenuItem.Icon>
-            </MenuItem>
-        </ContextMenu>
     </UserControl.Resources>
     <Grid Background="{DynamicResource BoxBackground}">
         <!--  Placeholder when no folder selected / missing  -->
@@ -163,62 +149,6 @@
                         Cursor="Hand"
                         ToolTip="More options">
                         <ui:SymbolIcon Symbol="MoreHorizontal24" />
-                        <!--
-                            Toolbar overflow: the actions that used to sit inline in the header
-                            plus the Icons-view sort controls. Declared on the button (not in
-                            Resources) so its items get generated fields. Headers are plain for
-                            the same reason as FolderEmptySpaceMenu above - the LocKey markup
-                            extension does not compile in this file.
-                        -->
-                        <Button.ContextMenu>
-                            <ContextMenu Opened="HeaderMenu_Opened">
-                                <MenuItem Click="OpenFolder_Click" Header="Open in Explorer">
-                                    <MenuItem.Icon>
-                                        <ui:SymbolIcon FontSize="16" Symbol="FolderOpen24" />
-                                    </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Click="SelectFolder_Click" Header="Change folder...">
-                                    <MenuItem.Icon>
-                                        <ui:SymbolIcon FontSize="16" Symbol="Folder24" />
-                                    </MenuItem.Icon>
-                                </MenuItem>
-                                <Separator />
-                                <MenuItem Header="Sort by">
-                                    <MenuItem.Icon>
-                                        <ui:SymbolIcon FontSize="16" Symbol="ArrowUp24" />
-                                    </MenuItem.Icon>
-                                    <MenuItem
-                                        x:Name="SortByNameMenuItem"
-                                        Click="SortMenuItem_Click"
-                                        Header="Name"
-                                        IsCheckable="True"
-                                        Tag="Name" />
-                                    <MenuItem
-                                        x:Name="SortBySizeMenuItem"
-                                        Click="SortMenuItem_Click"
-                                        Header="Size"
-                                        IsCheckable="True"
-                                        Tag="Size" />
-                                    <MenuItem
-                                        x:Name="SortByTypeMenuItem"
-                                        Click="SortMenuItem_Click"
-                                        Header="Type"
-                                        IsCheckable="True"
-                                        Tag="Type" />
-                                    <MenuItem
-                                        x:Name="SortByDateMenuItem"
-                                        Click="SortMenuItem_Click"
-                                        Header="Date modified"
-                                        IsCheckable="True"
-                                        Tag="Date modified" />
-                                </MenuItem>
-                                <MenuItem
-                                    x:Name="SortAscendingMenuItem"
-                                    Click="SortAscendingMenuItem_Click"
-                                    Header="Ascending"
-                                    IsCheckable="True" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
                     </Button>
                 </Grid>
             </Border>

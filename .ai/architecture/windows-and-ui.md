@@ -50,9 +50,12 @@ multi-monitor positioning support (for now), and rescaling keys off the primary 
   right-click opens the custom Win11-style WPF menu (`Controls/Win11ContextMenu.xaml/.cs`):
   rounded 8px flyout with subtle border/shadow, 34px rows, icon column, hover/pressed highlights,
   disabled state, separators, submenu chevrons/checkmarks, scrolling within the work area, and
-  keyboard navigation via the WPF `ContextMenu`. Right-clicking an unselected item selects only
+  keyboard navigation (Up/Down/Home/End, Left/Right submenu, Enter/Escape) in a plain borderless
+  top-level `Window` host (`WindowStyle=None`, `WindowChrome GlassFrameThickness=-1`, no
+  FluentWindow chrome/caption; `WindowStyle=SingleBorderWindow`/FluentWindow added ~35 DIP of
+  non-client/titlebar space around the card). Right-clicking an unselected item selects only
   it; an already-selected item keeps the current multi-selection for the menu verbs. The clicked
-  item takes focus without clearing that selection, and while the menu popup is open the control
+  item takes focus without clearing that selection, and while the menu window is open the control
   suppresses selection clearing on focus loss/deactivation (then restores focus to the item on
   close) so the right-clicked selection stays intact. The keyboard Menu key (`VK_APPS`) and
   Shift+F10 open the same custom menu for the focused/selected item
@@ -61,15 +64,24 @@ multi-monitor positioning support (for now), and rescaling keys off the primary 
   `FolderPortalControl_PreviewKeyDown`; text boxes and inline rename keep their native key
   behavior). It operates on the current selection, is placed at the focused item's bottom-left
   (or the cursor when no item is focused), and focuses its first enabled entry so
-  arrows/Enter/Escape work. `Win11ContextMenu` overrides `OnKeyUp` to swallow the `Key.Apps`
-  release: WPF's `ContextMenu` otherwise closes itself on the Menu key's KeyUp right after it was
-  opened on KeyDown. Shift+right-click bypasses the custom menu and opens the native classic shell
-  menu directly; FolderPortal empty-space right-click keeps its paste menu.
-- Opening a menu while another custom item menu is already shown replaces it cleanly: the old
-  menu is detached and `DismissForReplacement()` cancels its pending action/callback, closes it
-  and releases its COM/IDisposable resources before the new menu is shown. Close callbacks check
-  identity against the active menu instance, so the old popup's asynchronous `Closed` event can
-  never clear `_activeItemMenu`/selection guards or restore focus over the newer menu.
+  arrows/Enter/Escape work. `Win11ContextMenu` swallows the `Key.Apps` release so the Menu key's
+  KeyUp cannot toggle/close the just-opened menu. Shift+right-click bypasses the custom menu and
+  opens the native classic shell menu directly; FolderPortal empty-space right-click keeps its
+  paste menu.
+- Opening any menu while another Win11 menu is already shown replaces it centrally: every
+  `Win11ContextMenu.ShowAt*` call first dismisses the single application-wide active root menu
+  (`s_activeRootMenu`). The replaced root cancels any pending action and closes synchronously
+  (running the previous owner's cleanup callback, clearing its active-menu field/focus state)
+  before the new root window is shown and activated; stale `Deactivated` dispatcher checks are
+  ignored because the old menu is already `_closing/_isOpen=false`. Owner-level
+  `DismissForReplacement()` still detaches a menu before a same-owner replacement without running
+  its close callback, and close callbacks check identity so an older menu can never clear
+  `_activeItemMenu`/selection guards or restore focus over the newer menu. Owner close callbacks
+  run state cleanup but skip owner activation/target refocus when the menu is replaced or closed
+  because another top-level Maktaby window became foreground (`SuppressOwnerFocusRestore`), so the
+  old close cleanup can neither dismiss the newly opened menu nor swallow the click that opened it.
+  This keeps a Box header menu (or any other menu) open when invoked while an item/header/tray/widget
+  menu was open.
 - Regular filesystem items (shared builder `Controls/ContainersControls/ItemContextMenuBuilder.cs`
   used by both `BoxControl` and `FolderPortalControl`): top icon action row (Cut, Copy, Rename
   [single], Share [single
@@ -113,22 +125,97 @@ multi-monitor positioning support (for now), and rescaling keys off the primary 
   Network → Disconnect mapped network drives (confirm, then `net use * /delete /y`), Recycle Bin →
   Empty Recycle Bin (`SHEmptyRecycleBinW` via `Win32Apis.EmptyRecycleBin`). The footer Show more
   options remains available for the classic menu.
-- Menu backdrop follows the same setting as app windows: `Win11ContextMenu` reads
-  `UserSettings.GetWindowBackdropType()` and calls `Win11MenuBackdrop` on the popup HWND. Because
-  WPF `ContextMenu` popups use `AllowsTransparency` (`WS_EX_LAYERED`), where DWM's
-  `DWMWA_SYSTEMBACKDROP_TYPE` is ignored, non-layered hosts use the real system backdrop
-  (`DWMWA_SYSTEMBACKDROP_TYPE` / legacy `DWMWA_MICA_EFFECT`) while layered popup windows use
-  `SetWindowCompositionAttribute` acrylic blur-behind (`ACCENT_ENABLE_ACRYLICBLURBEHIND`) with a
-  theme-matched tint plus a translucent surface brush over `FlyoutBackground`; `None`/high
-  contrast/native failure falls back to the existing solid flyout background. It reapplies on
-  open and on `ApplicationThemeManager.Changed` while open; native calls live in
-  `Maktaby.Native` (`DwmApi`, `User32.SetWindowCompositionAttribute`) behind `Win32Apis`.
+- Menu backdrop follows the same setting as app windows. `Win11ContextMenu` is no longer a WPF
+  `ContextMenu` popup or a `FluentWindow`: it is a plain borderless top-level `Window`
+  (`WindowStyle=None`, `WindowChrome GlassFrameThickness=-1`,
+  `AllowsTransparency=False`, `ShowInTaskbar=False`, `ShowActivated=False`, `Topmost`,
+  `WS_EX_TOOLWINDOW`, DWM corner preference Round, `SizeToContent=WidthAndHeight`,
+  `MinHeight=0`). It resolves `UserSettings.GetWindowBackdropType()` and calls WPF-UI's
+  `WindowBackdrop` (`RemoveBackdrop`/`RemoveBackground`/`ApplyBackdrop`/`RemoveTitlebarBackground`)
+  on the menu HWND — the same mechanism as `AppFluentWindow`/`SettingsView` — so the real DWM
+  system backdrop applies (Acrylic = `DWMWA_SYSTEMBACKDROP_TYPE` 3 / `DWMSBT_TRANSIENTWINDOW`,
+  Mica = 2, Tabbed = 4, Auto = 0) and the transparent content root shows it through. `None`, high
+  contrast, or a failed/unsupported backdrop falls back to solid `FlyoutBackground`. Layout is
+  exact-fit: window bounds hug the card on all sides (`SizeToContent=WidthAndHeight`, no
+  FluentWindow template/caption/border gap; diagnostic layout log reports window == surface).
+  The first node with `Actions` (top icon row) and the last node with `IsFooter` (Show more
+  options) are hosted in fixed rows outside `MenuScroll`; the middle items scroll in `MenuScroll`
+  with a subtle 6px scrollbar, mouse wheel, and keyboard focus auto-`BringIntoView`. Height is
+  constrained to the target monitor's work area (DPI-aware via `MonitorFromWindow`/
+  `GetMonitorInfo`/`TransformFromDevice`, fallback `SystemParameters.WorkArea`) leaving a small
+  margin; width fits its content naturally between a 176 DIP minimum and a 380 DIP maximum
+  (also clamped to the target work area width): short rows/submenus shrink toward the minimum,
+  the fixed action row and footer use their natural button/text width, long labels ellipsize at
+  the maximum. Menu open animation is a
+  140ms ease-out fade + 5 DIP translate + 0.98 scale on the card, skipped when
+  `SystemParameters.ClientAreaAnimation` is false and cleared on close; no timers/polling are
+  used (the submenu hover delay uses one one-shot `DispatcherTimer`, stopped on leave/close).
+  Submenus are matching child windows of `Win11ContextMenu` (same backdrop/rounding/positioning
+  and scroll limiting): open after ~180ms hover, header click or Right arrow; placed right of
+  the parent row or flipped left and clamped within the work area; Left returns to the parent
+  row; Escape/outside click closes the whole menu family; checkmarks/icons/disabled states carry
+  over. Hover-opened submenus schedule a one-shot 350ms close check when the pointer leaves the
+  parent row/submenu window; it cancels if the pointer enters the submenu and closes the submenu
+  when the pointer is over neither (moving to another row or far away also closes/switches it).
+  Keyboard-opened submenus stay open on mouse movement until the pointer actually enters another
+  row. Row highlighting is a single host-owned `Win11MenuItem.IsMenuHighlighted` state shared by
+  mouse hover and keyboard focus (no WPF `MenuItem.IsHighlighted`/hover/focus triggers), so only
+  one row is highlighted across parent/submenu windows; keyboard navigation skips disabled rows,
+  wraps, and brings the focused row into view. `Deactivated` closes the family only when no
+  root/child window is active; focus restore/activation runs only when the foreground window
+  belongs to this process. All menu windows are per-open and closed/disposed with their COM
+  resources. Native declarations stay in `Maktaby.Native`/`Win32Apis`.
+- **All remaining app menus use the custom Win11 menu.** Every app-authored `ContextMenu` has
+  been migrated to `Win11ContextMenu`; dynamic menus build `Win11MenuNode` lists at open time:
+  - **Tray icon** (`Controls/TrayIconUI`): right-click opens the Win11 menu at the cursor
+    (`ShowAtScreenPoint`); Wpf.Ui's native `NotifyIcon.Menu`/`MenuOnRightClick` path is disabled
+    and `RightClick` is handled directly so no second classic popup appears. All entries keep
+    their original order/icons (WPF-UI `SymbolRegular` icons on `Win11MenuNode.Symbol`), tooltips,
+    checkmarks, separators, disabled-while-app-disabled allow-list, debug/portable/test visibility
+    and handlers. The Live Wallpaper submenu items keep the menu open (`Win11MenuNode.KeepOpen`)
+    and refresh their checked/header/icon/enabled state through `RefreshNodeStates`; Loading-dialog
+    suppression still blocks the menu and closes an open one (`TrayIconUI.CloseMenu`). Tray
+    left-click behavior is unchanged.
+  - **Box container menu** (`BoxContainerWindow` hamburger/title right-click +
+    `BoxContainerMenuBuilder`): Lock, Hide, Rename, Box settings (shared helper), Title position,
+    Add/Remove Tab/Folder Portal, Box Type, Folder View, Roll Direction, Icon Size (including the
+    custom pixel slider as a `Win11MenuNode.CustomContent` row that live-updates the preset
+    checks via `RefreshNodeStates`), Delete. Checkmarks/dynamic visibility are computed from live
+    state when the menu opens; chrome stays pinned via `_boxMenuOpen`.
+  - **Box/FolderPortal empty space** (`BoxControl`, `FolderPortalControl`) and the FolderPortal
+    header overflow menu (`HeaderMenuButton`): Paste (shared clipboard-enabled node),
+    Open in Explorer, Change folder, Sort by submenu, Ascending; localized via new
+    `FolderPortal.*` en/ar keys.
+  - **Widgets** (`NativeWidgetWindow`, `WebWidgetWindow`, shared `WidgetContextMenuBuilder`):
+    Change Widget, Widget Settings (native, only when settings exist) / Edit (web, hidden for app
+    widgets), Duplicate, Lock, Hide, Delete; opens on widget/chrome right-click, overlay menu
+    button, or the Menu key / Shift+F10.
+  - **Widget editor** (`WidgetDataWindow` AvalonEdit editors): Cut/Copy/Paste/Select All with
+    shortcuts and selection-based enablement.
+  - **Performance Monitor** Windows grid: Hide/Show, Suspend/Resume.
+  - **Desktop surface marquee menu** (`DesktopSurface`): Create New Box / Folder Portal /
+    Widget at the release point (work-area clamped via `ShowAtScreenPoint`), marquee hidden on
+    close.
+  - Keyboard/placement: mouse invocations open at the cursor; keyboard invocations (Menu key,
+    Shift+F10, keyboard-activated header buttons) open at the control's bottom-left and focus
+    the first enabled item. New rows support `Symbol`, `ToolTip`, `Danger`/`Success` colour,
+    `KeepOpen`, `RefreshNodeStates` and `CustomContent`; menus close their tracking state and
+    restore focus/activation with identity-checked callbacks, replacing any prior menu of the
+    same owner cleanly.
+- **Intentionally left in place**: stock WPF text-editing context menus on default
+  `TextBox`/`PasswordBox` inputs (search/filter/rename fields, Settings inputs) because they are
+  platform-provided edits; WebView2 page content menus (`AreDefaultContextMenusEnabled = false`);
+  OS-shell classic menus (Shift+right-click on items, Show more options footer, native shell
+  fallbacks, empty desktop right-click forwarded to Explorer) because those are Explorer-owned
+  menus. `AppStyles.xaml` keeps its implicit `ContextMenu`/`MenuItem` templates for those
+  untouched standard text menus, but no app-authored `ContextMenu` remains on the old look.
 - `Controls/Win11ContextMenu` executes its close cleanup (drag/selection focus restore) before the
   pending action while native resources are still alive, then invokes the action and disposes them
   (or disposes before a queued Show more options action). `ShowAt` chooses pointer placement for
   mouse invocation or element placement for keyboard invocation and focuses the first enabled item
-  when opened from the keyboard. All custom labels/tooltips live in en/ar xlf (`Box.ItemMenu.*`)
-  and are reused by FolderPortal items; FolderPortal empty-area paste keeps its existing menu.
+  when opened from the keyboard. All custom labels/tooltips live in en/ar xlf (`Box.ItemMenu.*`,
+  `FolderPortal.*`) and are reused by FolderPortal items; FolderPortal empty-area paste uses the
+  custom menu too.
 
 ## Web widgets
 

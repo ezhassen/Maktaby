@@ -12,8 +12,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Maktaby.Controls;
 using Maktaby.Native;
 using Wpf.Ui.Appearance;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 using Maktaby.Shared.Helpers;
 using static Maktaby.Native.Win32Constants;
 
@@ -29,7 +31,6 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
 {
     public override ContainerViewModel ContainerViewModel { get; }
     Window IWidgetChromeOwner.Window => this;
-    MenuItem? IWidgetChromeOwner.LockMenuItem => LockMenuItem;
 
     private readonly DesktopItemContainer _container;
     private readonly INativeWidgetService _widgetService;
@@ -96,8 +97,8 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         PreviewMouseMove += OnHostMouseMove;
         PreviewMouseLeftButtonUp += OnHostMouseUp;
         LostMouseCapture += OnHostLostMouseCapture;
+        PreviewKeyDown += OnWidgetPreviewKeyDown;
         try { ApplicationThemeManager.Changed += OnAppThemeChanged; } catch { }
-        this.LockMenuItem.IsChecked = vm.IsLocked;
         Activated += (_, _) => { _isActive = true; UpdateChrome(); try { _chromeOverlay?.EnsureAboveOwner(); } catch { } };
         Deactivated += (_, _) => { _isActive = false; _isHover = false; UpdateChrome(); };
     }
@@ -681,10 +682,93 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         _hwndSource = null;
     }
 
-    public void ShowWidgetMenu()
+    private Win11ContextMenu? _activeWidgetMenu;
+
+    public void ShowWidgetMenu(bool keyboardInvoked = false)
     {
-        WidgetMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Mouse;
-        WidgetMenu.IsOpen = true;
+        DismissActiveWidgetMenu();
+
+        bool hasSettings = false;
+        try { hasSettings = _plugin is Maktaby.WidgetSdk.IWidgetSettingsProvider p && p.Settings.Count > 0; } catch { }
+
+        var host = new WidgetContextMenuHost
+        {
+            Change = ChangeWidget,
+            ExtraItem = hasSettings
+                ? new Win11MenuNode
+                {
+                    Header = Localization.Loc.Get("WidgetMenu.Settings"),
+                    Symbol = SymbolRegular.Settings20,
+                    Action = OpenWidgetSettings,
+                }
+                : null,
+            Duplicate = DuplicateWidget,
+            IsLocked = _container.IsLocked,
+            Lock = ToggleWidgetLock,
+            Hide = HideWidget,
+            Delete = DeleteWidget,
+        };
+
+        var menu = new Win11ContextMenu();
+        _activeWidgetMenu = menu;
+        try
+        {
+            menu.SetContent(WidgetContextMenuBuilder.Build(host), null, () => WidgetMenuClosed(menu));
+            menu.ShowAt(this, keyboardInvoked, useElementPlacement: keyboardInvoked);
+        }
+        catch
+        {
+            if (ReferenceEquals(_activeWidgetMenu, menu)) _activeWidgetMenu = null;
+            try { menu.DismissForReplacement(); } catch { }
+        }
+    }
+
+    private void DismissActiveWidgetMenu()
+    {
+        var previous = _activeWidgetMenu;
+        if (previous is null) return;
+        _activeWidgetMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
+    }
+
+    private void WidgetMenuClosed(Win11ContextMenu menu)
+    {
+        if (!ReferenceEquals(_activeWidgetMenu, menu)) return;
+        _activeWidgetMenu = null;
+        try { UpdateChrome(); } catch { }
+        if (menu.SuppressOwnerFocusRestore) return;
+        try
+        {
+            if (!IsLoaded || IsClosed) return;
+            var fg = Win32Apis.GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+            {
+                ActivateWidget();
+            }
+            else
+            {
+                _ = Win32Apis.GetWindowThreadProcessId(fg, out uint pid);
+                if (pid == (uint)Environment.ProcessId) ActivateWidget();
+            }
+        }
+        catch { }
+    }
+
+    private void RootGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Handled) return;
+        e.Handled = true;
+        ShowWidgetMenu();
+    }
+
+    private void OnWidgetPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        if (key != Key.Apps && !(shift && key == Key.F10)) return;
+        if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        e.Handled = true;
+        ShowWidgetMenu(keyboardInvoked: true);
     }
 
     // ---- interaction: WPF-routed half ----
@@ -830,15 +914,7 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { _chromeOverlay.EnsureAboveOwner(); } catch { }
     }
 
-    private void WidgetMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        // Settings entry only when the loaded plugin actually exposes settings.
-        bool hasSettings = false;
-        try { hasSettings = _plugin is Maktaby.WidgetSdk.IWidgetSettingsProvider p && p.Settings.Count > 0; } catch { }
-        SettingsMenuItem.Visibility = hasSettings ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Settings_Click(object sender, RoutedEventArgs e)
+    private void OpenWidgetSettings()
     {
         if (_plugin is not Maktaby.WidgetSdk.IWidgetSettingsProvider provider || provider.Settings.Count == 0) return;
         if (_info is null) return;
@@ -851,7 +927,7 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         catch { }
     }
 
-    private void Change_Click(object sender, RoutedEventArgs e)
+    private void ChangeWidget()
     {
         var w = new WidgetsListWindow(selectMode: true);
         if (w.ShowDialog() != true) return;
@@ -889,7 +965,7 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { dm.SaveAsyncFireAndForget(); } catch { }
     }
 
-    private void Duplicate_Click(object sender, RoutedEventArgs e)
+    private void DuplicateWidget()
     {
         var main = App.Services.GetRequiredService<MainViewModel>();
         main.CreateNativeWidgetAt(
@@ -899,22 +975,21 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { App.Services.GetRequiredService<DesktopManager>().SaveAsyncFireAndForget(); } catch { }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e)
+    private void ToggleWidgetLock()
     {
         _container.IsLocked = !_container.IsLocked;
-        LockMenuItem.IsChecked = _container.IsLocked;
         ApplyManifest(_info?.Manifest);
         try { App.Services.GetRequiredService<DesktopManager>().SaveAsyncFireAndForget(); } catch { }
     }
 
-    private async void Hide_Click(object sender, RoutedEventArgs e)
+    private async void HideWidget()
     {
         await ContainerHideHint.MaybeShowAsync(this);
         _desktopManager.HideContainer(_container.Id);
         _desktopManager.SaveAsyncFireAndForget();
     }
 
-    private void Delete_Click(object sender, RoutedEventArgs e)
+    private void DeleteWidget()
     {
         var dm = App.Services.GetRequiredService<DesktopManager>();
         dm.RemoveContainer(_container.Id);
@@ -949,6 +1024,8 @@ public partial class NativeWidgetWindow : WidgetWindow, IWidgetChromeOwner
 
     protected override void OnClosed(EventArgs e)
     {
+        DismissActiveWidgetMenu();
+        PreviewKeyDown -= OnWidgetPreviewKeyDown;
         ShutdownPlugin();
         _chromeOverlay = null;
         try { Localization.Loc.LanguageChanged -= OnHostLanguageChanged; } catch { }

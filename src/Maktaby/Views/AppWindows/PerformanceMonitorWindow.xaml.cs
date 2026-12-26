@@ -1,3 +1,4 @@
+using Maktaby.Controls;
 using Maktaby.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using System.Windows;
@@ -8,6 +9,7 @@ namespace Maktaby.Views
     public partial class PerformanceMonitorWindow : AppWindows.AppFluentWindow
     {
         private readonly PerformanceMonitorViewModel _vm;
+        private Win11ContextMenu? _activeGridMenu;
 
         public PerformanceMonitorWindow()
         {
@@ -103,7 +105,82 @@ namespace Maktaby.Views
             return null;
         }
 
-        private void HideSelected_Click(object sender, RoutedEventArgs e)
+        private void WindowsGrid_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.Handled) return;
+            e.Handled = true;
+            ShowGridMenu(keyboardInvoked: false, target: WindowsGrid);
+        }
+
+        private void WindowsGrid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            System.Windows.Input.Key key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+            bool shift = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == System.Windows.Input.ModifierKeys.Shift;
+            if (key != System.Windows.Input.Key.Apps && !(shift && key == System.Windows.Input.Key.F10)) return;
+            e.Handled = true;
+            FrameworkElement target = WindowsGrid;
+            try
+            {
+                if (WindowsGrid.ItemContainerGenerator.ContainerFromItem(WindowsGrid.SelectedItem) is System.Windows.Controls.DataGridRow row)
+                    target = row;
+            }
+            catch { }
+            ShowGridMenu(keyboardInvoked: true, target: target);
+        }
+
+        private void ShowGridMenu(bool keyboardInvoked, FrameworkElement target)
+        {
+            DismissActiveGridMenu();
+            var nodes = new List<Win11MenuNode>
+            {
+                new()
+                {
+                    Header = Localization.Loc.Get("Perf.Hide"),
+                    Action = HideSelected,
+                },
+                new()
+                {
+                    Header = Localization.Loc.Get("Perf.Show"),
+                    Action = ShowSelected,
+                },
+                new Win11MenuNode { IsSeparator = true },
+                new()
+                {
+                    Header = Localization.Loc.Get("Perf.Suspend"),
+                    Action = SuspendSelected,
+                },
+                new()
+                {
+                    Header = Localization.Loc.Get("Perf.Resume"),
+                    Action = ResumeSelected,
+                },
+            };
+            var menu = new Win11ContextMenu();
+            _activeGridMenu = menu;
+            try
+            {
+                menu.SetContent(nodes, null, () =>
+                {
+                    if (ReferenceEquals(_activeGridMenu, menu)) _activeGridMenu = null;
+                });
+                menu.ShowAt(target, keyboardInvoked, useElementPlacement: keyboardInvoked);
+            }
+            catch
+            {
+                if (ReferenceEquals(_activeGridMenu, menu)) _activeGridMenu = null;
+                try { menu.DismissForReplacement(); } catch { }
+            }
+        }
+
+        private void DismissActiveGridMenu()
+        {
+            var previous = _activeGridMenu;
+            if (previous is null) return;
+            _activeGridMenu = null;
+            try { previous.DismissForReplacement(); } catch { }
+        }
+
+        private void HideSelected()
         {
             var selected = WindowsGrid.SelectedItems.Cast<ViewModels.PerformanceItem>().ToList();
             if (selected.Count == 0 && WindowsGrid.SelectedItem is ViewModels.PerformanceItem single) selected.Add(single);
@@ -114,7 +191,7 @@ namespace Maktaby.Views
             _vm.Refresh();
         }
 
-        private void ShowSelected_Click(object sender, RoutedEventArgs e)
+        private void ShowSelected()
         {
             var selected = WindowsGrid.SelectedItems.Cast<ViewModels.PerformanceItem>().ToList();
             if (selected.Count == 0 && WindowsGrid.SelectedItem is ViewModels.PerformanceItem single) selected.Add(single);
@@ -134,7 +211,7 @@ namespace Maktaby.Views
             _vm.Refresh();
         }
 
-        private void SuspendSelected_Click(object sender, RoutedEventArgs e)
+        private void SuspendSelected()
         {
             var selected = WindowsGrid.SelectedItems.Cast<ViewModels.PerformanceItem>().ToList();
             if (selected.Count == 0 && WindowsGrid.SelectedItem is ViewModels.PerformanceItem single) selected.Add(single);
@@ -157,7 +234,7 @@ namespace Maktaby.Views
             _vm.Refresh();
         }
 
-        private void ResumeSelected_Click(object sender, RoutedEventArgs e)
+        private void ResumeSelected()
         {
             var selected = WindowsGrid.SelectedItems.Cast<ViewModels.PerformanceItem>().ToList();
             if (selected.Count == 0 && WindowsGrid.SelectedItem is ViewModels.PerformanceItem single) selected.Add(single);
@@ -240,6 +317,7 @@ namespace Maktaby.Views
 
         protected override void OnClosed(EventArgs e)
         {
+            DismissActiveGridMenu();
             _vm.Dispose();
             base.OnClosed(e);
         }

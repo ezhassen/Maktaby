@@ -1658,7 +1658,7 @@ public partial class App : Application
             Win32Apis.SystemTeardown = true;
             // Unregister the shell icon NOW (fast, never blocks): instant feedback, and no
             // ghost icon lingers while the UI thread is buried in teardown below.
-            try { tray.contextMenu.IsOpen = false; } catch { }
+            try { tray.CloseMenu(); } catch { }
             try
             {
                 if (ReferenceEquals(_trayHost?.Content, tray))

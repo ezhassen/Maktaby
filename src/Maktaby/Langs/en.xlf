@@ -223,6 +223,14 @@
 
     <!-- ===== Folder portal ===== -->
     <unit id="FolderPortal.SelectFolder"><segment><source>Select Folder for Portal</source><target>Select Folder for Portal</target></segment></unit>
+    <unit id="FolderPortal.OpenInExplorer"><segment><source>Open in Explorer</source><target>Open in Explorer</target></segment></unit>
+    <unit id="FolderPortal.ChangeFolder"><segment><source>Change folder...</source><target>Change folder...</target></segment></unit>
+    <unit id="FolderPortal.SortBy"><segment><source>Sort by</source><target>Sort by</target></segment></unit>
+    <unit id="FolderPortal.SortName"><segment><source>Name</source><target>Name</target></segment></unit>
+    <unit id="FolderPortal.SortSize"><segment><source>Size</source><target>Size</target></segment></unit>
+    <unit id="FolderPortal.SortType"><segment><source>Type</source><target>Type</target></segment></unit>
+    <unit id="FolderPortal.SortDateModified"><segment><source>Date modified</source><target>Date modified</target></segment></unit>
+    <unit id="FolderPortal.SortAscending"><segment><source>Ascending</source><target>Ascending</target></segment></unit>
 
     <!-- ===== Loading dialog ===== -->
     <unit id="Loading.Loading"><segment><source>Loading Maktaby…</source><target>Loading Maktaby…</target></segment></unit>

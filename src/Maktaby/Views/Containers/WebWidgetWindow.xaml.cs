@@ -1,3 +1,4 @@
+using Maktaby.Controls;
 using Maktaby.Controls.ContainersControls;
 using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
@@ -11,7 +12,9 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 using static Maktaby.Native.Win32Constants;
 
 namespace Maktaby.Views.Containers;
@@ -20,7 +23,6 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
 {
     public override ContainerViewModel ContainerViewModel { get; }
     Window IWidgetChromeOwner.Window => this;
-    System.Windows.Controls.MenuItem? IWidgetChromeOwner.LockMenuItem => LockMenuItem;
     private readonly DesktopItemContainer _container;
     private readonly IWebWidgetService _widgetService;
     private WebWidgetControl? _widgetControl;
@@ -65,7 +67,7 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         // drag/resize paths and DesktopManager commit bounds instead.
         IsVisibleChanged += OnIsVisibleChanged;
         StateChanged += OnStateChanged;
-        this.LockMenuItem.IsChecked = vm.IsLocked;
+        PreviewKeyDown += OnWidgetPreviewKeyDown;
         // Hover/focus over the WebView HWND does not raise WPF hover reliably; use the root border
         // as the single hover source for the whole widget. This avoids the header/host transition churn
         // that caused the chrome to flicker while the pointer crossed between the title bar and the WebView.
@@ -212,11 +214,91 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
     }
 
 
-    public void ShowWidgetMenu()
+    private Win11ContextMenu? _activeWidgetMenu;
+
+    public void ShowWidgetMenu(bool keyboardInvoked = false)
     {
-        //WidgetMenu.PlacementTarget = MenuButton;
-        WidgetMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Mouse;
-        WidgetMenu.IsOpen = true;
+        DismissActiveWidgetMenu();
+
+        bool isAppWidget = ContainerViewModel.WebWidgetSource == WebWidgetSource.App;
+        var host = new WidgetContextMenuHost
+        {
+            Change = ChangeWidget,
+            ExtraItem = isAppWidget
+                ? null
+                : new Win11MenuNode
+                {
+                    Header = Localization.Loc.Get("WidgetsList.Edit"),
+                    Symbol = SymbolRegular.Edit24,
+                    Action = EditWidget,
+                },
+            Duplicate = DuplicateWidget,
+            IsLocked = _container.IsLocked,
+            Lock = ToggleWidgetLock,
+            Hide = HideWidget,
+            Delete = DeleteWidget,
+        };
+
+        var menu = new Win11ContextMenu();
+        _activeWidgetMenu = menu;
+        try
+        {
+            menu.SetContent(WidgetContextMenuBuilder.Build(host), null, () => WidgetMenuClosed(menu));
+            menu.ShowAt(this, keyboardInvoked, useElementPlacement: keyboardInvoked);
+        }
+        catch
+        {
+            if (ReferenceEquals(_activeWidgetMenu, menu)) _activeWidgetMenu = null;
+            try { menu.DismissForReplacement(); } catch { }
+        }
+    }
+
+    private void DismissActiveWidgetMenu()
+    {
+        var previous = _activeWidgetMenu;
+        if (previous is null) return;
+        _activeWidgetMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
+    }
+
+    private void WidgetMenuClosed(Win11ContextMenu menu)
+    {
+        if (!ReferenceEquals(_activeWidgetMenu, menu)) return;
+        _activeWidgetMenu = null;
+        try { UpdateChrome(); } catch { }
+        if (menu.SuppressOwnerFocusRestore) return;
+        try
+        {
+            if (!IsLoaded || IsClosed) return;
+            var fg = Win32Apis.GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+            {
+                Activate();
+            }
+            else
+            {
+                _ = Win32Apis.GetWindowThreadProcessId(fg, out uint pid);
+                if (pid == (uint)Environment.ProcessId) Activate();
+            }
+        }
+        catch { }
+    }
+
+    private void RootGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Handled) return;
+        e.Handled = true;
+        ShowWidgetMenu();
+    }
+
+    private void OnWidgetPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        if (key != Key.Apps && !(shift && key == Key.F10)) return;
+        if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        e.Handled = true;
+        ShowWidgetMenu(keyboardInvoked: true);
     }
 
     private void OnWidgetMouseEnter(object? sender, EventArgs e)
@@ -413,14 +495,7 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { _chromeOverlay.EnsureAboveOwner(); } catch { }
     }
 
-    private void MenuButton_Click(object sender, RoutedEventArgs e)
-    {
-        //WidgetMenu.PlacementTarget = MenuButton;
-        //WidgetMenu.IsOpen = true;
-        ShowWidgetMenu();
-    }
-
-    private void Edit_Click(object sender, RoutedEventArgs e)
+    private void EditWidget()
     {
         var slug = _container.WebWidgetName ?? "";
         var source = _container.WebWidgetSource ?? WebWidgetSource.User;
@@ -451,7 +526,7 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         }
     }
 
-    private void Change_Click(object sender, RoutedEventArgs e)
+    private void ChangeWidget()
     {
         var w = new WidgetsListWindow(selectMode: true);
         if (w.ShowDialog() != true) return;
@@ -495,7 +570,7 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { dm.SaveAsyncFireAndForget(); } catch { }
     }
 
-    private void Duplicate_Click(object sender, RoutedEventArgs e)
+    private void DuplicateWidget()
     {
         var main = App.Services.GetRequiredService<MainViewModel>();
         main.CreateWebWidgetAt(
@@ -506,23 +581,22 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         try { App.Services.GetRequiredService<DesktopManager>().SaveAsyncFireAndForget(); } catch { }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e)
+    private void ToggleWidgetLock()
     {
         _container.IsLocked = !_container.IsLocked;
-        LockMenuItem.IsChecked = _container.IsLocked;
         var m = _widgetService.TryGetWidget(_container.WebWidgetName ?? "", _container.WebWidgetSource ?? WebWidgetSource.User)?.Manifest;
         ApplyManifest(m);
         try { App.Services.GetRequiredService<DesktopManager>().SaveAsyncFireAndForget(); } catch { }
     }
 
-    private async void Hide_Click(object sender, RoutedEventArgs e)
+    private async void HideWidget()
     {
         await ContainerHideHint.MaybeShowAsync(this);
         _desktopManager.HideContainer(_container.Id);
         _desktopManager.SaveAsyncFireAndForget();
     }
 
-    private void Delete_Click(object sender, RoutedEventArgs e)
+    private void DeleteWidget()
     {
         var dm = App.Services.GetRequiredService<DesktopManager>();
         dm.RemoveContainer(_container.Id);
@@ -571,6 +645,8 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
 
     protected override void OnClosed(EventArgs e)
     {
+        DismissActiveWidgetMenu();
+        PreviewKeyDown -= OnWidgetPreviewKeyDown;
         // WebView teardown already ran in PrepareForClose (called before Close by the manager);
         // this is the fallback for direct closes so it never runs twice.
         ShutdownWebView();
@@ -593,8 +669,4 @@ public partial class WebWidgetWindow : WidgetWindow, IWidgetChromeOwner
         else if (IsVisible) _widgetControl?.Resume();
     }
 
-    private void WidgetMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        WidgetMenuEdit.Visibility = ContainerViewModel.WebWidgetSource == WebWidgetSource.App ? Visibility.Collapsed : Visibility.Visible;
-    }
 }

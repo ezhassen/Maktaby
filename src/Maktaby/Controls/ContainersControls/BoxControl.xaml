@@ -33,21 +33,6 @@
         <conv:AdaptiveTileSizeConverter x:Key="TileWidth" />
         <conv:AdaptiveTileSizeConverter x:Key="TileHeight" />
 
-        <!--
-            Empty-surface menu. Right-click ON an item still shows the NATIVE shell menu (see
-            ItemBorder_ContextMenuOpening), so this only ever opens on bare box space. The item
-            is enabled per-open from the clipboard rather than once at build time.
-        -->
-        <ContextMenu x:Key="BoxEmptySpaceMenu" Opened="BoxEmptySpaceMenu_Opened">
-            <MenuItem
-                Click="EmptySpacePaste_Click"
-                Header="{loc:LocKey Box.PasteItems}"
-                InputGestureText="Ctrl+V">
-                <MenuItem.Icon>
-                    <ui:SymbolIcon FontSize="16" Symbol="Clipboard20" />
-                </MenuItem.Icon>
-            </MenuItem>
-        </ContextMenu>
     </UserControl.Resources>
     <Grid>
         <ScrollViewer

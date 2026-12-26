@@ -18,6 +18,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace Maktaby.Controls.ContainersControls;
 
@@ -564,27 +565,11 @@ public partial class FolderPortalControl : WidgetControlBase
                 else col.SortDirection = null;
             }
         }
-        // Toolbar overflow menu sync: the check marks are the current sort and direction.
-        // Re-synced on every menu open too, so a toggle WPF applies after our Click handler
-        // can never leave a stale check behind.
-        if (SortByNameMenuItem != null && SortAscendingMenuItem != null)
-        {
-            string tag = Box.FolderSortBy switch
-            {
-                FolderSortMode.Size => "Size",
-                FolderSortMode.Type => "Type",
-                FolderSortMode.DateModified => "Date modified",
-                _ => "Name",
-            };
-            SortByNameMenuItem.IsChecked = tag == "Name";
-            SortBySizeMenuItem.IsChecked = tag == "Size";
-            SortByTypeMenuItem.IsChecked = tag == "Type";
-            SortByDateMenuItem.IsChecked = tag == "Date modified";
-            SortAscendingMenuItem.IsChecked = Box.FolderSortAscending;
-        }
     }
 
-    private void SelectFolder_Click(object sender, RoutedEventArgs e)
+    private void SelectFolder_Click(object sender, RoutedEventArgs e) => SelectFolder();
+
+    private void SelectFolder()
     {
         var dlg = new OpenFolderDialog { Title = Localization.Loc.Get("FolderPortal.SelectFolder") };
         var win = Window.GetWindow(this);
@@ -985,7 +970,7 @@ public partial class FolderPortalControl : WidgetControlBase
         _dragGhost.Top = dip.Y;
     }
 
-    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    private void OpenFolderInExplorer()
     {
         var path = Box?.CurrentFolderPath;
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
@@ -1750,46 +1735,14 @@ public partial class FolderPortalControl : WidgetControlBase
         if (IsOverFolderItem(e.OriginalSource as DependencyObject)) { return; }
 
         DismissActiveItemMenu();
-        var menu = (ContextMenu?)Resources["FolderEmptySpaceMenu"];
-        if (menu is null) { return; }
-
-        menu.PlacementTarget = this;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        menu.DataContext = DataContext;
-        menu.IsOpen = true;
+        var nodes = new List<Win11MenuNode>
+        {
+            Win11MenuNodeHelpers.CreatePasteItemsNode(() => _ = PasteIntoFolderAsync()),
+        };
+        var menu = new Win11ContextMenu();
+        ShowFolderPortalWin11Menu(menu, this, nodes);
         e.Handled = true;
     }
-
-    private void FolderEmptySpaceMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ContextMenu menu) { return; }
-
-        var item = menu.Items.OfType<MenuItem>().FirstOrDefault();
-        if (item is null) { return; }
-
-        // Set here rather than with the LocKey markup extension, which fails to compile in this
-        // file (see the comment on the menu in the XAML). Same string, same live-switch behaviour.
-        item.Header = Loc.Get("Box.PasteItems");
-
-        try
-        {
-            var clipboard = App.Services.GetService<IBoxItemClipboard>();
-            item.IsEnabled = clipboard is not null &&
-                             (clipboard.Get() is { HasItems: true } || clipboard.GetFileDrop() is { HasFiles: true });
-        }
-        catch
-        {
-            item.IsEnabled = false;
-        }
-    }
-
-    /// <summary>
-    /// Pastes into the folder the portal is showing, with the shell's own copy/move. A folder
-    /// portal shows real files, so this is a genuine file operation into the target folder rather
-    /// than the Desktop materialisation a box needs. The portal's folder watcher brings the new
-    /// files in.
-    /// </summary>
-    private void FolderEmptySpacePaste_Click(object sender, RoutedEventArgs e) => _ = PasteIntoFolderAsync();
 
     /// <summary>
     /// Pastes into the folder the portal is showing, with the shell's own copy/move. A folder
@@ -2245,13 +2198,44 @@ public partial class FolderPortalControl : WidgetControlBase
 
         try
         {
-            if (target is { IsLoaded: true } &&
+            if (!menu.SuppressOwnerFocusRestore &&
+                target is { IsLoaded: true } &&
                 target.DataContext is FolderItemViewModel { IsEditing: false } &&
-                Window.GetWindow(target) is { IsActive: true } &&
-                !target.IsKeyboardFocusWithin &&
                 Keyboard.FocusedElement is not TextBoxBase)
             {
-                target.Focus();
+                var owner = Window.GetWindow(target);
+                if (owner is not null)
+                {
+                    if (!owner.IsActive)
+                    {
+                        bool foregroundIsOurs = false;
+                        try
+                        {
+                            var fg = Win32Apis.GetForegroundWindow();
+                            if (fg == IntPtr.Zero)
+                            {
+                                foregroundIsOurs = true;
+                            }
+                            else
+                            {
+                                _ = Win32Apis.GetWindowThreadProcessId(fg, out uint pid);
+                                foregroundIsOurs = pid == (uint)Environment.ProcessId;
+                            }
+                        }
+                        catch { }
+
+                        if (foregroundIsOurs)
+                        {
+                            try { owner.Activate(); } catch { }
+                        }
+                    }
+
+                    if (owner.IsActive && !target.IsKeyboardFocusWithin)
+                    {
+                        Keyboard.Focus(target);
+                        target.Focus();
+                    }
+                }
             }
         }
         finally
@@ -2381,41 +2365,92 @@ public partial class FolderPortalControl : WidgetControlBase
         if (_suppressDragUntilMouseUp) _suppressDragUntilMouseUp = false;
     }
 
-    /// <summary>Opens the toolbar's overflow (⋯) menu, anchored to its button.</summary>
+    /// <summary>Opens the toolbar's overflow (⋯) menu, anchored to its button at the cursor
+    /// (or bottom-left when invoked from the keyboard).</summary>
     private void HeaderMenuButton_Click(object sender, RoutedEventArgs e)
     {
-        if (HeaderMenuButton.ContextMenu is not ContextMenu menu) return;
-        menu.PlacementTarget = HeaderMenuButton;
-        menu.IsOpen = true;
+        DismissActiveItemMenu();
+        bool keyboardInvoked = !HeaderMenuButton.IsMouseOver;
+        var sortMode = Box?.FolderSortBy ?? FolderSortMode.Name;
+        bool ascending = Box?.FolderSortAscending ?? true;
+
+        var sortBy = new Win11MenuNode
+        {
+            Header = Loc.Get("FolderPortal.SortBy"),
+            Symbol = SymbolRegular.ArrowUp24,
+        };
+        sortBy.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("FolderPortal.SortName"),
+            Checkable = true,
+            Checked = sortMode == FolderSortMode.Name,
+            Action = () => SetFolderSortMode(FolderSortMode.Name),
+        });
+        sortBy.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("FolderPortal.SortSize"),
+            Checkable = true,
+            Checked = sortMode == FolderSortMode.Size,
+            Action = () => SetFolderSortMode(FolderSortMode.Size),
+        });
+        sortBy.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("FolderPortal.SortType"),
+            Checkable = true,
+            Checked = sortMode == FolderSortMode.Type,
+            Action = () => SetFolderSortMode(FolderSortMode.Type),
+        });
+        sortBy.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("FolderPortal.SortDateModified"),
+            Checkable = true,
+            Checked = sortMode == FolderSortMode.DateModified,
+            Action = () => SetFolderSortMode(FolderSortMode.DateModified),
+        });
+
+        var nodes = new List<Win11MenuNode>
+        {
+            new()
+            {
+                Header = Loc.Get("FolderPortal.OpenInExplorer"),
+                Symbol = SymbolRegular.FolderOpen24,
+                Action = OpenFolderInExplorer,
+            },
+            new()
+            {
+                Header = Loc.Get("FolderPortal.ChangeFolder"),
+                Symbol = SymbolRegular.Folder24,
+                Action = SelectFolder,
+            },
+            new Win11MenuNode { IsSeparator = true },
+            sortBy,
+            new Win11MenuNode
+            {
+                Header = Loc.Get("FolderPortal.SortAscending"),
+                Checkable = true,
+                Checked = ascending,
+                Action = () =>
+                {
+                    if (Box == null) return;
+                    Box.FolderSortAscending = !Box.FolderSortAscending;
+                    UpdateSortArrows();
+                    RequestSave?.Invoke();
+                },
+            },
+        };
+
+        var menu = new Win11ContextMenu();
+        ShowFolderPortalWin11Menu(menu, HeaderMenuButton, nodes, null, keyboardInvoked, placeAtItem: keyboardInvoked);
     }
 
-    /// <summary>Refreshes the sort check marks every time the menu opens.</summary>
-    private void HeaderMenu_Opened(object sender, RoutedEventArgs e) => UpdateSortArrows();
-
-    private void SortMenuItem_Click(object sender, RoutedEventArgs e)
+    private void SetFolderSortMode(FolderSortMode newMode)
     {
         if (Box == null) return;
-        if (sender is not MenuItem { Tag: string tag }) return;
-        FolderSortMode newMode = tag switch
-        {
-            "Size" => FolderSortMode.Size,
-            "Type" => FolderSortMode.Type,
-            "Date modified" => FolderSortMode.DateModified,
-            _ => FolderSortMode.Name,
-        };
         if (Box.FolderSortBy != newMode)
         {
             Box.FolderSortBy = newMode;
             // Box setter already calls ApplyFolderSort
         }
-        UpdateSortArrows();
-        RequestSave?.Invoke();
-    }
-
-    private void SortAscendingMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if (Box == null) return;
-        Box.FolderSortAscending = !Box.FolderSortAscending;
         UpdateSortArrows();
         RequestSave?.Invoke();
     }

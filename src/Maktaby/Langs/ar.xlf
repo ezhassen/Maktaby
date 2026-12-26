@@ -209,6 +209,14 @@
     <unit id="Exception.CopyDetails"><segment><source>Copy details</source><target>نسخ التفاصيل</target></segment></unit>
 
     <unit id="FolderPortal.SelectFolder"><segment><source>Select Folder for Portal</source><target>اختر مجلدًا للبوابة</target></segment></unit>
+    <unit id="FolderPortal.OpenInExplorer"><segment><source>Open in Explorer</source><target>فتح في المستكشف</target></segment></unit>
+    <unit id="FolderPortal.ChangeFolder"><segment><source>Change folder...</source><target>تغيير المجلد...</target></segment></unit>
+    <unit id="FolderPortal.SortBy"><segment><source>Sort by</source><target>ترتيب حسب</target></segment></unit>
+    <unit id="FolderPortal.SortName"><segment><source>Name</source><target>الاسم</target></segment></unit>
+    <unit id="FolderPortal.SortSize"><segment><source>Size</source><target>الحجم</target></segment></unit>
+    <unit id="FolderPortal.SortType"><segment><source>Type</source><target>النوع</target></segment></unit>
+    <unit id="FolderPortal.SortDateModified"><segment><source>Date modified</source><target>تاريخ التعديل</target></segment></unit>
+    <unit id="FolderPortal.SortAscending"><segment><source>Ascending</source><target>تصاعدي</target></segment></unit>
 
     <unit id="Loading.Loading"><segment><source>Loading Maktaby…</source><target>جارٍ تحميل مكتبي…</target></segment></unit>
 

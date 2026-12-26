@@ -1,4 +1,3 @@
-using System.Windows.Media;
 using Maktaby.Core.Interfaces;
 using Maktaby.Win32.NativeMethods;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,19 +7,13 @@ using Wpf.Ui.Controls;
 namespace Maktaby.Controls;
 
 /// <summary>
-/// Applies the app's chosen window backdrop to the Win11 context menu's popup window.
-/// WPF ContextMenu popups use AllowsTransparency (WS_EX_LAYERED), where DWM's
-/// DWMWA_SYSTEMBACKDROP_TYPE is ignored; non-layered hosts get the real system backdrop, while
-/// layered popup windows use the closest working equivalent: SetWindowCompositionAttribute
-/// acrylic blur-behind with a theme-matched tint plus a translucent WPF surface overlay.
+/// Resolves the app's WindowBackdropType setting for the Win11 item-menu host and verifies the
+/// DWM readback. The menu is hosted in a real non-layered <see cref="FluentWindow"/> so
+/// WPF-UI's <see cref="WindowBackdrop"/> applies the actual system backdrop (Mica / Acrylic /
+/// Tabbed / Auto) on its HWND, matching the app's FluentWindows.
 /// </summary>
 internal static class Win11MenuBackdrop
 {
-    // Surface overlay alpha over the acrylic blur/tint (kept high enough for readable text).
-    private const byte SurfaceAlpha = 0xB3;
-    // WCA accent tint alpha; combined with SurfaceAlpha leaves ~32% see-through blur.
-    private const byte AccentTintAlpha = 0x33;
-
     public static WindowBackdropType GetConfiguredBackdrop()
     {
         try
@@ -51,64 +44,22 @@ internal static class Win11MenuBackdrop
         }
     }
 
-    public static bool ApplyNative(IntPtr hwnd, WindowBackdropType type, Color baseSurfaceColor)
+    public static bool IsBackdropApplied(WindowBackdropType requested, int dwmBackdrop)
     {
-        if (hwnd == IntPtr.Zero)
+        if (!IsBackdropActive(requested))
         {
             return false;
         }
 
-        if (!IsBackdropActive(type))
+        return requested switch
         {
-            Win32Apis.TryClearWindowBackdrop(hwnd);
-            return false;
-        }
-
-        // Non-layered windows can carry DWM's real system backdrop (Mica/Tabbed/Acrylic/Auto).
-        if (!Win32Apis.IsWindowLayered(hwnd))
-        {
-            int systemType = type switch
-            {
-                WindowBackdropType.Auto => Maktaby.Native.Win32Constants.DWMSBT_AUTO,
-                WindowBackdropType.Mica => Maktaby.Native.Win32Constants.DWMSBT_MAINWINDOW,
-                WindowBackdropType.Acrylic => Maktaby.Native.Win32Constants.DWMSBT_TRANSIENTWINDOW,
-                WindowBackdropType.Tabbed => Maktaby.Native.Win32Constants.DWMSBT_TABBEDWINDOW,
-                _ => Maktaby.Native.Win32Constants.DWMSBT_NONE,
-            };
-            if (Win32Apis.TrySetSystemBackdrop(hwnd, systemType))
-            {
-                Win32Apis.TrySetWindowAccent(hwnd, Maktaby.Native.Win32Constants.ACCENT_DISABLED, 0);
-                return true;
-            }
-
-            if (Win32Apis.TrySetLegacyMicaBackdrop(hwnd))
-            {
-                Win32Apis.TrySetWindowAccent(hwnd, Maktaby.Native.Win32Constants.ACCENT_DISABLED, 0);
-                return true;
-            }
-        }
-
-        // Layered WPF popup (or legacy OS): closest working equivalent is acrylic blur-behind.
-        uint tint = ToAbgr(baseSurfaceColor, AccentTintAlpha);
-        if (Win32Apis.TrySetWindowAcrylicBackdrop(hwnd, tint))
-        {
-            return true;
-        }
-
-        Win32Apis.TryClearWindowBackdrop(hwnd);
-        return false;
+            WindowBackdropType.Auto => dwmBackdrop == 0,
+            WindowBackdropType.Mica => dwmBackdrop == 2,
+            WindowBackdropType.Acrylic => dwmBackdrop == 3,
+            WindowBackdropType.Tabbed => dwmBackdrop == 4,
+            _ => false,
+        };
     }
 
     public static void ClearNative(IntPtr hwnd) => Win32Apis.TryClearWindowBackdrop(hwnd);
-
-    public static Brush CreateSurfaceBrush(Color baseSurfaceColor)
-    {
-        var color = Color.FromArgb(SurfaceAlpha, baseSurfaceColor.R, baseSurfaceColor.G, baseSurfaceColor.B);
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
-    private static uint ToAbgr(Color color, byte alpha)
-        => ((uint)alpha << 24) | ((uint)color.B << 16) | ((uint)color.G << 8) | color.R;
 }

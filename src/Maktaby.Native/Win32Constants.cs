@@ -136,7 +136,13 @@ public static class Win32Constants
     public const uint DWMWA_CLOAKED = 14;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     public const int DWMWA_MICA_EFFECT = 1029;
+
+    // DWM_WINDOW_CORNER_PREFERENCE values
+    public const int DWMWCP_DEFAULT = 0;
+    public const int DWMWCP_DONOTROUND = 1;
+    public const int DWMWCP_ROUND = 2;
 
     // DWM_SYSTEMBACKDROP_TYPE values
     public const int DWMSBT_AUTO = 0;

@@ -1,3 +1,4 @@
+using Maktaby.Controls;
 using Maktaby.Core.Models;
 using Maktaby.Helpers;
 using Maktaby.ViewModels;
@@ -9,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 using Maktaby.Native;
 using static Maktaby.Native.Win32Constants;
 
@@ -124,7 +126,7 @@ public sealed partial class DesktopSurface : Window
         Height = SystemParameters.WorkArea.Height;
 
         Loaded += OnLoaded;
-        Closed += (_, _) => { DetachLayerGlue(); _surfaceHwnd = IntPtr.Zero; Win32Apis.DesktopSurfaceHandle = IntPtr.Zero; };
+        Closed += (_, _) => { DismissActiveCreateMenu(); DetachLayerGlue(); _surfaceHwnd = IntPtr.Zero; Win32Apis.DesktopSurfaceHandle = IntPtr.Zero; };
     }
 
     /// <summary>Re-covers the (possibly changed) primary work area after a display/DPI/resolution change
@@ -847,53 +849,65 @@ public sealed partial class DesktopSurface : Window
         h = Math.Abs(_marqueeEnd.Y - _marqueeStart.Y) / scale;
     }
 
+    private Win11ContextMenu? _activeCreateMenu;
+
     private void ShowCreateBoxMenu()
     {
-        var menu = new ContextMenu();
-        var createItem = new MenuItem { Header = Localization.Loc.Get("Tray.NewBox"), Icon = Application.Current.FindResource("ItemIcon_NewBox") };
-        createItem.Click += (_, _) => CreateBoxFromMarquee();
-        menu.Items.Add(createItem);
-        var createPortalItem = new MenuItem { Header = Localization.Loc.Get("Tray.NewFolderPortal"), Icon = Application.Current.FindResource("ItemIcon_FolderPortal") };
-        createPortalItem.Click += (_, _) => CreateFolderPortalFromMarquee();
-        menu.Items.Add(createPortalItem);
-        var createWidgetItem = new MenuItem { Header = Localization.Loc.Get("DesktopSurface.CreateWidget"), Icon = Application.Current.FindResource("ItemIcon_NewWidget") };
-        createWidgetItem.Click += (_, _) => CreateWidgetFromMarquee();
-        menu.Items.Add(createWidgetItem);
-        menu.Items.Add(new Separator());
+        DismissActiveCreateMenu();
 
-        // NOT PlacementMode.MousePoint: our hook marks every WM_MOUSEMOVE handled, so WPF's cached
-        // mouse position is stale by release time. Place absolutely at the tracked release point,
-        // then clamp into the WORK AREA of the monitor under that point so the menu never hangs off
-        // an edge or behind the taskbar (AbsolutePoint alone only respects screen bounds).
-        GetMarqueeRectDip(out double scale, out _, out _, out _, out _);
-        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double menuW = menu.DesiredSize.Width;
-        double menuH = menu.DesiredSize.Height;
-
-        double x = _marqueeEnd.X / scale;
-        double y = _marqueeEnd.Y / scale;
-
-        if (Win32Apis.GetMonitorWorkAreaAtPoint(_marqueeEnd) is { } wa)
+        var nodes = new List<Win11MenuNode>
         {
-            // Physical work-area px -> DIPs via the same scale as the point itself.
-            double waLeft = wa.left / scale;
-            double waTop = wa.top / scale;
-            double waRight = wa.right / scale;
-            double waBottom = wa.bottom / scale;
-            const double margin = 2;
+            new()
+            {
+                Header = Localization.Loc.Get("Tray.NewBox"),
+                Symbol = SymbolRegular.Box20,
+                Action = CreateBoxFromMarquee,
+            },
+            new()
+            {
+                Header = Localization.Loc.Get("Tray.NewFolderPortal"),
+                Symbol = SymbolRegular.FolderAdd20,
+                Action = CreateFolderPortalFromMarquee,
+            },
+            new()
+            {
+                Header = Localization.Loc.Get("DesktopSurface.CreateWidget"),
+                Symbol = SymbolRegular.PuzzlePiece20,
+                Action = CreateWidgetFromMarquee,
+            },
+            new Win11MenuNode { IsSeparator = true },
+        };
 
-            x = Math.Max(waLeft + margin, Math.Min(x, waRight - menuW - margin));
-            y = Math.Max(waTop + margin, Math.Min(y, waBottom - menuH - margin));
+        var menu = new Win11ContextMenu();
+        _activeCreateMenu = menu;
+        try
+        {
+            // Keep the rubber band visible while the user decides; it disappears with the menu
+            // (both when an entry is clicked and when the menu is dismissed).
+            menu.SetContent(nodes, null, () =>
+            {
+                if (ReferenceEquals(_activeCreateMenu, menu)) _activeCreateMenu = null;
+                HideMarquee();
+            });
+            // Place at the tracked release point; Win11ContextMenu clamps into the work area of
+            // the monitor under that point (our hook marks WM_MOUSEMOVE handled, so WPF's cached
+            // mouse position is stale by release time).
+            menu.ShowAtScreenPoint(new Point(_marqueeEnd.X, _marqueeEnd.Y), this);
         }
+        catch
+        {
+            if (ReferenceEquals(_activeCreateMenu, menu)) _activeCreateMenu = null;
+            try { menu.DismissForReplacement(); } catch { }
+            HideMarquee();
+        }
+    }
 
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint;
-        menu.HorizontalOffset = x;
-        menu.VerticalOffset = y;
-
-        // Keep the rubber band visible while the user decides; it disappears with the menu
-        // (both when "Create New Box" is clicked and when the menu is dismissed).
-        menu.Closed += (_, _) => HideMarquee();
-        menu.IsOpen = true;
+    private void DismissActiveCreateMenu()
+    {
+        var previous = _activeCreateMenu;
+        if (previous is null) return;
+        _activeCreateMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
     }
 
     private void CreateBoxFromMarquee()

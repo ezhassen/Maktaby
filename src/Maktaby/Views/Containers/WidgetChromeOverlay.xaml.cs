@@ -131,8 +131,8 @@ public partial class WidgetChromeOverlay : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closed += OnClosed;
-        // Forward menu click to owner
-        MenuButton.Click += (_, _) => _ownerWidget.ShowWidgetMenu();
+        // MenuButton.Click is wired in XAML (MenuButton_Click); do not add a second handler here
+        // or a single click would open+replace the custom menu twice.
         // Preview drag handlers must exist before first Show (Loaded is too late — first header click would miss BeginTitleDrag)
         PreviewMouseLeftButtonDown += Header_PreviewMouseDown;
         PreviewMouseMove += Header_MouseMove;
@@ -466,7 +466,7 @@ public partial class WidgetChromeOverlay : Window
 
     private void MenuButton_Click(object sender, RoutedEventArgs e)
     {
-        _ownerWidget.ShowWidgetMenu();
+        _ownerWidget.ShowWidgetMenu(!MenuButton.IsMouseOver);
     }
 
     public void UpdateTitle(string title)
@@ -477,7 +477,6 @@ public partial class WidgetChromeOverlay : Window
     private void ToggleLocked_Click(object sender, RoutedEventArgs e)
     {
         _ownerWidget.ContainerViewModel.IsLocked = !_ownerWidget.ContainerViewModel.IsLocked;
-        if (_ownerWidget.LockMenuItem is not null) _ownerWidget.LockMenuItem.IsChecked = _ownerWidget.ContainerViewModel.IsLocked;
         UpdateLockButtonAppearance();
     }
 }

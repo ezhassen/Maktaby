@@ -1,5 +1,6 @@
 using Maktaby.Core.Interfaces;
 using Maktaby.Helpers;
+using Maktaby.Localization;
 using Maktaby.Native;
 using Maktaby.Win32.NativeMethods;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,18 +8,19 @@ using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Wpf.Ui.Controls;
 using Wpf.Ui.Tray.Controls;
 
 namespace Maktaby.Controls;
 
 /// <summary>
 /// System-tray icon implemented with WPF-UI's <see cref="NotifyIcon"/>. The control must live in a
-/// visual tree (it is hosted by a hidden, always-on window created in <see cref="App"/>), which is how
-/// WPF-UI's NotifyIcon registers and shows its context menu.
+/// visual tree (it is hosted by a hidden, always-on window created in <see cref="App"/>).
+/// Right-click opens the app's custom Win11-style menu at the cursor; the icon's native
+/// <see cref="NotifyIcon.Menu"/> path is disabled so no second classic context menu can appear.
 /// </summary>
 public partial class TrayIconUI
 {
@@ -43,114 +45,419 @@ public partial class TrayIconUI
     public event EventHandler? LiveWallpaperRemoveRequested;
     public event EventHandler? LiveWallpaperPerMonitorRequested;
 
+    private Win11ContextMenu? _activeMenu;
+    private bool _menuSuppressed;
+    private bool _debugTreeChecked;
+
     public TrayIconUI()
     {
         InitializeComponent();
         Icon = LoadTrayIcon()!;
-        contextMenu.Opened += ContextMenu_Opened;
+        AppTrayIcon.MenuOnRightClick = false;
+        AppTrayIcon.Menu = null;
     }
 
     /// <summary>Suppresses or restores the tray context menu, for as long as a global loading
     /// dialog owns input (Exit included: quitting mid-task would abandon the loading pipeline).
     ///
-    /// Suppression happens at the source — right-click simply no longer opens the menu —
-    /// because there is no cancellable pre-open hook to cancel: WPF's <see cref="ContextMenu"/>
-    /// exposes only <c>Opened</c>/<c>Closed</c>, both of which run after the menu is already on
-    /// screen, and Wpf.Ui's <c>NotifyIcon</c> has no pre-open event either. Cancelling in
-    /// <c>Opened</c> (or clearing the items) would leave a dead menu flashing on screen, which
-    /// is worse than no menu at all.
-    ///
-    /// Driven by <see cref="ILoadingDialogService.StateChanged"/> from <see cref="App"/>, which
-    /// also re-applies it whenever the tray icon is rebuilt, so a tray created while a dialog is
-    /// already up comes up suppressed.</summary>
+    /// Suppression is checked before the custom menu is shown, so right-click simply does nothing
+    /// while it is set (and an already-open menu is dismissed). Driven by
+    /// <see cref="ILoadingDialogService.StateChanged"/> from <see cref="App"/>, which also
+    /// re-applies it whenever the tray icon is rebuilt.</summary>
     public void SetMenuSuppressed(bool suppressed)
     {
-        AppTrayIcon.MenuOnRightClick = !suppressed;
+        _menuSuppressed = suppressed;
+        AppTrayIcon.MenuOnRightClick = false;
         // A click that landed just before the dialog appeared can still have the menu open.
-        if (suppressed && contextMenu.IsOpen) contextMenu.IsOpen = false;
+        if (suppressed) CloseMenu();
     }
 
-    private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    /// <summary>Closes the open tray menu, if any (used on suppression and app exit).</summary>
+    public void CloseMenu()
     {
-        // No busy gate here: SetMenuSuppressed keeps the menu from opening at all while a
-        // loading dialog is up, so reaching this point means the app is idle.
-#if DEBUG
-        menuTest.Visibility = GlobalFeaturesSwitches.TrayIcon_ShowTestButton ? Visibility.Visible : Visibility.Collapsed;
-        menuTestBackgroundUpdateCheck.Visibility = GlobalFeaturesSwitches.SimulateUpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
-#else
-        menuTest.Visibility = Visibility.Collapsed;
-        menuTestBackgroundUpdateCheck.Visibility = Visibility.Collapsed;
-#endif
-
-        var dtMan = App.Services.GetRequiredService<DesktopManager>();
-        ISettingsService _settingsService = App.Services.GetRequiredService<ISettingsService>();
-        MenuToggleHideAll.Header = dtMan.AllBoxesHidden
-            ? Localization.Loc.Get("Tray.ShowAllBoxes")
-            : Localization.Loc.Get("Tray.HideAllBoxes");
-        // Icon per state — centralized in AppStyles.xaml (ItemIcon_HideAllBoxes_*)
-        MenuToggleHideAll.Icon = Application.Current.FindResource(dtMan.AllBoxesHidden ? "ItemIcon_HideAllBoxes_Show" : "ItemIcon_HideAllBoxes_Hide") as object ?? MenuToggleHideAll.Icon;
-        ToggleDebugTree.Visibility = GlobalFeaturesSwitches.ShowDebugTree ? Visibility.Visible : Visibility.Collapsed;
-        resetMenuItem.Visibility = GlobalFeaturesSwitches.TrayIcon_ShowReset ? Visibility.Visible : Visibility.Collapsed;
-        menu_theme_system.IsChecked = _settingsService.UserSettings.SelectedTheme_IsSystem();
-        menu_theme_light.IsChecked = _settingsService.UserSettings.SelectedTheme_IsLight();
-        menu_theme_dark.IsChecked = _settingsService.UserSettings.SelectedTheme_IsDark();
-        //
-        // Live Wallpaper submenu reflects manager state (independent from boxes).
-        SyncMenuItemState_LiveWallPaperItems();
-        //
-        bool isDisabled = dtMan.IsDisabled;
-        MenuToggleDisable.Header = isDisabled
-            ? Localization.Loc.Get("Tray.EnableApp")
-            : Localization.Loc.Get("Tray.DisableApp");
-        MenuToggleDisable.Foreground = isDisabled
-            ? System.Windows.Media.Brushes.LimeGreen
-            : System.Windows.Media.Brushes.OrangeRed;
-        // Icon per state — PlugConnected (Enable) vs PlugDisconnected (Disable)
-        MenuToggleDisable.Icon = Application.Current.FindResource(isDisabled ? "ItemIcon_Enable" : "ItemIcon_Disable") as object ?? MenuToggleDisable.Icon;
-
-        foreach (var item in contextMenu.Items)
-        {
-            // disable all menu items except MenuToggleDisable, exit, about, liveWallpaper
-            if (item == MenuToggleDisable || item == menuExit || item == menuAbout || item == menuLiveWallpaper || item == menuPerformance || item == menu_theme) continue;
-            if (item is not MenuItem mItem) continue;
-            mItem.IsEnabled = !isDisabled;
-        }
-        menuCheckForUpdates.Visibility = AppBuildInfo.IsPortable ? Visibility.Collapsed : Visibility.Visible;
+        var menu = _activeMenu;
+        if (menu is null) return;
+        _activeMenu = null;
+        try { menu.CloseMenu(); } catch { }
     }
 
-    #region Sync Menu Items States
-
-
-    void SyncMenuItemState_LiveWallPaperItems()
+    private void AppTrayIcon_OnLeftClick(NotifyIcon sender, RoutedEventArgs e)
     {
-        // Live Wallpaper submenu reflects manager state (independent from boxes).
-        var liveWallpaper = App.Services.GetService<LiveWallpaperManager>();
-        menuLiveWallpaperEnable.IsChecked = liveWallpaper?.IsEnabled == true;
-        bool hasWallpaper = liveWallpaper?.HasWallpaper == true && liveWallpaper?.IsEnabled == true;
-        menuLiveWallpaperPlayPause.IsEnabled = hasWallpaper;
-        menuLiveWallpaperPlayPause.Header = liveWallpaper?.IsPlaying == true
-            ? Localization.Loc.Get("Tray.Pause")
-            : Localization.Loc.Get("Tray.Play");
-        menuLiveWallpaperPlayPause.Icon = Application.Current.FindResource(liveWallpaper?.IsPlaying == true ? "ItemIcon_Pause" : "ItemIcon_Play") as object;
-        menuLiveWallpaperRemove.IsEnabled = liveWallpaper?.HasWallpaper == true;
-        // Per-monitor entry only when more than one monitor is connected or there are
-        // presaved per-monitor assignments.
+        // No left-click action (matches prior behaviour); the menu opens on right click.
+    }
+
+    private void AppTrayIcon_OnRightClick(NotifyIcon sender, RoutedEventArgs e)
+    {
+        if (_menuSuppressed) return;
+        if (!Win32Apis.GetCursorPos(out var pt)) return;
+        ShowMenuAt(new Point(pt.X, pt.Y));
+    }
+
+    private void ShowMenuAt(Point cursorPhysical)
+    {
+        DismissActiveMenu();
+
+        var menu = new Win11ContextMenu();
+        _activeMenu = menu;
         try
         {
-            var monitorService = App.Services.GetService<Maktaby.Core.Interfaces.IMonitorService>();
-            int monitorCount = monitorService?.GetAllMonitors().Count ?? 0;
-            bool hasPresaved = liveWallpaper is not null
-                && App.Services.GetService<Maktaby.Core.Interfaces.ISettingsService>()?.UserSettings.LiveWallpaperAssignments is { Count: > 0 };
-            menuLiveWallpaperPerMonitor.Visibility = (monitorCount > 1 || hasPresaved)
-                ? Visibility.Visible : Visibility.Collapsed;
+            menu.SetContent(BuildMenuNodes(), null, () =>
+            {
+                if (ReferenceEquals(_activeMenu, menu)) _activeMenu = null;
+            });
+            menu.ShowAtScreenPoint(cursorPhysical, AppTrayIcon);
         }
         catch
         {
-            menuLiveWallpaperPerMonitor.Visibility = Visibility.Visible;
+            if (ReferenceEquals(_activeMenu, menu)) _activeMenu = null;
+            try { menu.DismissForReplacement(); } catch { }
         }
     }
 
-    #endregion
+    private void DismissActiveMenu()
+    {
+        var previous = _activeMenu;
+        if (previous is null) return;
+        _activeMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
+    }
+
+    private List<Win11MenuNode> BuildMenuNodes()
+    {
+        var nodes = new List<Win11MenuNode>();
+
+        var dtMan = App.Services.GetRequiredService<DesktopManager>();
+        var settingsService = App.Services.GetRequiredService<ISettingsService>();
+        var user = settingsService.UserSettings;
+        bool isDisabled = dtMan.IsDisabled;
+
+        // The old menu disabled every top-level item while the app was disabled except this
+        // allow-list: Toggle Disable, Exit, About, Live Wallpaper, Performance Monitor and Theme.
+        bool enabledForNormal = !isDisabled;
+
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.NewBox"),
+            Symbol = SymbolRegular.Box20,
+            Enabled = enabledForNormal,
+            Action = () => NewBoxRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.NewFolderPortal"),
+            Symbol = SymbolRegular.FolderAdd20,
+            Enabled = enabledForNormal,
+            Action = () => NewBoxFolderPortalRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.NewWidget"),
+            Symbol = SymbolRegular.PuzzlePiece20,
+            Enabled = enabledForNormal,
+            Action = () => NewWidgetRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.WidgetsGallery"),
+            Symbol = SymbolRegular.ContentViewGallery20,
+            Enabled = enabledForNormal,
+            Action = () => ManageWidgetsRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+
+        if (GlobalFeaturesSwitches.TrayIcon_ShowReset)
+        {
+            nodes.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.Reset"),
+                Symbol = SymbolRegular.ArrowReset20,
+                Enabled = enabledForNormal,
+                Action = () => ResetRequested?.Invoke(this, EventArgs.Empty),
+            });
+        }
+
+        bool allHidden = dtMan.AllBoxesHidden;
+        nodes.Add(new Win11MenuNode
+        {
+            Header = allHidden ? Loc.Get("Tray.ShowAllBoxes") : Loc.Get("Tray.HideAllBoxes"),
+            Symbol = allHidden ? SymbolRegular.Eye20 : SymbolRegular.EyeOff20,
+            ToolTip = Loc.Get("Tray.HideAllTooltip"),
+            Enabled = enabledForNormal,
+            Action = () => ToggleHideAllRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+
+        nodes.Add(new Win11MenuNode
+        {
+            Header = isDisabled ? Loc.Get("Tray.EnableApp") : Loc.Get("Tray.DisableApp"),
+            Symbol = isDisabled ? SymbolRegular.PlugConnected20 : SymbolRegular.PlugDisconnected20,
+            Success = isDisabled,
+            Danger = !isDisabled,
+            Enabled = true,
+            Action = () => MenuToggleDisableClick?.Invoke(this, EventArgs.Empty),
+        });
+        // Two separators in the original menu are kept so the entry order/layout matches.
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Settings"),
+            Symbol = SymbolRegular.Settings20,
+            Enabled = enabledForNormal,
+            Action = () => SettingsRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.PerformanceMonitor"),
+            Symbol = SymbolRegular.Bug20,
+            ToolTip = Loc.Get("Tray.PerformanceMonitorTooltip"),
+            Enabled = true,
+            Action = OpenPerformanceMonitor,
+        });
+
+        nodes.Add(BuildLiveWallpaperMenu());
+        nodes.Add(BuildThemeMenu(user));
+
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+
+        if (GlobalFeaturesSwitches.ShowDebugTree)
+        {
+            nodes.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.DebugTree"),
+                Symbol = SymbolRegular.Bug20,
+                Checkable = true,
+                Checked = _debugTreeChecked,
+                Enabled = enabledForNormal,
+                Action = () =>
+                {
+                    _debugTreeChecked = !_debugTreeChecked;
+                    DebugTreeRequested?.Invoke(this, EventArgs.Empty);
+                },
+            });
+        }
+
+#if DEBUG
+        if (GlobalFeaturesSwitches.TrayIcon_ShowTestButton)
+        {
+            nodes.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.TestButton"),
+                Symbol = SymbolRegular.Beaker20,
+                ToolTip = Loc.Get("Tray.TestButtonTooltip"),
+                Danger = true,
+                Enabled = enabledForNormal,
+                Action = () => Application.Current.Dispatcher.BeginInvoke(new Action(() => throw new Exception("Test Exception"))),
+            });
+        }
+
+        if (GlobalFeaturesSwitches.SimulateUpdateAvailable)
+        {
+            nodes.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.TestUpdateCheck"),
+                Symbol = SymbolRegular.ArrowSync20,
+                ToolTip = Loc.Get("Tray.TestUpdateCheckTooltip"),
+                Danger = true,
+                Enabled = enabledForNormal,
+                Action = () => BackgroundUpdateCheckRequested?.Invoke(this, EventArgs.Empty),
+            });
+        }
+#endif
+
+        if (!AppBuildInfo.IsPortable)
+        {
+            nodes.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.CheckForUpdates"),
+                Symbol = SymbolRegular.ArrowSync20,
+                ToolTip = Loc.Get("Tray.CheckForUpdatesTooltip"),
+                Enabled = enabledForNormal,
+                Action = () => CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty),
+            });
+        }
+
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.About"),
+            Symbol = SymbolRegular.Info20,
+            Enabled = true,
+            Action = () => AboutRequested?.Invoke(this, EventArgs.Empty),
+        });
+        nodes.Add(new Win11MenuNode { IsSeparator = true });
+        nodes.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Exit"),
+            Symbol = SymbolRegular.ArrowExit20,
+            Enabled = true,
+            Action = () => ExitRequested?.Invoke(this, EventArgs.Empty),
+        });
+
+        return nodes;
+    }
+
+    private Win11MenuNode BuildLiveWallpaperMenu()
+    {
+        var liveWallpaper = App.Services.GetService<LiveWallpaperManager>();
+        bool lwEnabled = liveWallpaper?.IsEnabled == true;
+        bool hasWallpaper = liveWallpaper?.HasWallpaper == true && liveWallpaper?.IsEnabled == true;
+        bool hasAnyWallpaper = liveWallpaper?.HasWallpaper == true;
+        bool isPlaying = liveWallpaper?.IsPlaying == true;
+
+        var enableNode = new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Enable"),
+            Symbol = SymbolRegular.PlugConnected20,
+            Checkable = true,
+            Checked = lwEnabled,
+            KeepOpen = true,
+        };
+
+        var playPauseNode = new Win11MenuNode
+        {
+            Header = isPlaying ? Loc.Get("Tray.Pause") : Loc.Get("Tray.Play"),
+            Symbol = isPlaying ? SymbolRegular.Pause20 : SymbolRegular.Play20,
+            Enabled = hasWallpaper,
+            KeepOpen = true,
+        };
+
+        var changeNode = new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Change"),
+            Symbol = SymbolRegular.FolderAdd20,
+            Action = () => LiveWallpaperChangeRequested?.Invoke(this, EventArgs.Empty),
+        };
+
+        var removeNode = new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Remove"),
+            Symbol = SymbolRegular.Delete20,
+            Enabled = hasAnyWallpaper,
+            Danger = true,
+            KeepOpen = true,
+        };
+
+        void RefreshLiveWallpaperNodes()
+        {
+            var lw = App.Services.GetService<LiveWallpaperManager>();
+            bool enabled = lw?.IsEnabled == true;
+            bool hasWallpaperNow = lw?.HasWallpaper == true && enabled;
+            bool playing = lw?.IsPlaying == true;
+            enableNode.Checked = enabled;
+            playPauseNode.Enabled = hasWallpaperNow;
+            playPauseNode.Header = playing ? Loc.Get("Tray.Pause") : Loc.Get("Tray.Play");
+            playPauseNode.Symbol = playing ? SymbolRegular.Pause20 : SymbolRegular.Play20;
+            removeNode.Enabled = lw?.HasWallpaper == true;
+            _activeMenu?.RefreshNodeStates();
+        }
+
+        enableNode.Action = () =>
+        {
+            LiveWallpaperToggleEnable?.Invoke(this, EventArgs.Empty);
+            RefreshLiveWallpaperNodes();
+        };
+        playPauseNode.Action = () =>
+        {
+            LiveWallpaperTogglePlayPause?.Invoke(this, EventArgs.Empty);
+            RefreshLiveWallpaperNodes();
+        };
+        removeNode.Action = () =>
+        {
+            LiveWallpaperRemoveRequested?.Invoke(this, EventArgs.Empty);
+            RefreshLiveWallpaperNodes();
+        };
+
+        var liveWallpaperMenu = new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.LiveWallpaper"),
+            Symbol = SymbolRegular.ContentViewGallery20,
+        };
+        liveWallpaperMenu.Children.Add(enableNode);
+        liveWallpaperMenu.Children.Add(playPauseNode);
+        liveWallpaperMenu.Children.Add(new Win11MenuNode { IsSeparator = true });
+        liveWallpaperMenu.Children.Add(changeNode);
+        liveWallpaperMenu.Children.Add(removeNode);
+        liveWallpaperMenu.Children.Add(new Win11MenuNode { IsSeparator = true });
+
+        if (ShouldShowPerMonitorEntry(liveWallpaper))
+        {
+            liveWallpaperMenu.Children.Add(new Win11MenuNode
+            {
+                Header = Loc.Get("Tray.LiveWallpaperPerMonitor"),
+                Symbol = SymbolRegular.ContentViewGallery20,
+                Action = () => LiveWallpaperPerMonitorRequested?.Invoke(this, EventArgs.Empty),
+            });
+        }
+
+        return liveWallpaperMenu;
+    }
+
+    private static bool ShouldShowPerMonitorEntry(LiveWallpaperManager? liveWallpaper)
+    {
+        // Per-monitor entry only when more than one monitor is connected or there are
+        // presaved per-monitor assignments. Failures keep the historical visible fallback.
+        try
+        {
+            var monitorService = App.Services.GetService<IMonitorService>();
+            int monitorCount = monitorService?.GetAllMonitors().Count ?? 0;
+            bool hasPresaved = liveWallpaper is not null
+                && App.Services.GetService<ISettingsService>()?.UserSettings.LiveWallpaperAssignments is { Count: > 0 };
+            return monitorCount > 1 || hasPresaved;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private Win11MenuNode BuildThemeMenu(Settings.UserSettings user)
+    {
+        var themeMenu = new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.Theme"),
+            Symbol = SymbolRegular.PaintBrush20,
+        };
+        themeMenu.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.ThemeSystem"),
+            Symbol = SymbolRegular.Desktop20,
+            Checkable = true,
+            Checked = user.SelectedTheme_IsSystem(),
+            Action = () => ThemeRequested?.Invoke(this, null),
+        });
+        themeMenu.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.ThemeDark"),
+            Symbol = SymbolRegular.WeatherMoon20,
+            Checkable = true,
+            Checked = user.SelectedTheme_IsDark(),
+            Action = () => ThemeRequested?.Invoke(this, "dark"),
+        });
+        themeMenu.Children.Add(new Win11MenuNode
+        {
+            Header = Loc.Get("Tray.ThemeLight"),
+            Symbol = SymbolRegular.WeatherSunny20,
+            Checkable = true,
+            Checked = user.SelectedTheme_IsLight(),
+            Action = () => ThemeRequested?.Invoke(this, "light"),
+        });
+        return themeMenu;
+    }
+
+    private void OpenPerformanceMonitor()
+    {
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            foreach (var w in Application.Current.Windows.OfType<Views.PerformanceMonitorWindow>())
+            {
+                if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                w.Activate();
+                return;
+            }
+            new Views.PerformanceMonitorWindow().Show();
+        });
+    }
 
     /// <summary>Loads the app's own icon (largest embedded size) for the tray; falls back to the
     /// desktop folder glyph if the resource is unavailable.</summary>
@@ -184,98 +491,5 @@ public partial class TrayIconUI
         {
             Win32Apis.DestroyIcon(psfi.hIcon);
         }
-    }
-
-    private void NewBox_Click(object sender, RoutedEventArgs e) => NewBoxRequested?.Invoke(this, EventArgs.Empty);
-
-    private void NewBoxFolderPortal_Click(object sender, RoutedEventArgs e) => NewBoxFolderPortalRequested?.Invoke(this, EventArgs.Empty);
-    private void NewWidget_Click(object sender, RoutedEventArgs e) => NewWidgetRequested?.Invoke(this, EventArgs.Empty);
-    private void ManageWidgets_Click(object sender, RoutedEventArgs e) => ManageWidgetsRequested?.Invoke(this, EventArgs.Empty);
-
-    private void Reset_Click(object sender, RoutedEventArgs e) => ResetRequested?.Invoke(this, EventArgs.Empty);
-
-    private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
-
-    private void About_Click(object sender, RoutedEventArgs e) => AboutRequested?.Invoke(this, EventArgs.Empty);
-
-    private void CheckForUpdates_Click(object sender, RoutedEventArgs e) => CheckForUpdatesRequested?.Invoke(this, EventArgs.Empty);
-
-    private void TestBackgroundUpdateCheck_Click(object sender, RoutedEventArgs e) => BackgroundUpdateCheckRequested?.Invoke(this, EventArgs.Empty);
-
-    private void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
-
-    private void ToggleHideAll_Click(object sender, RoutedEventArgs e) => ToggleHideAllRequested?.Invoke(this, EventArgs.Empty);
-
-    private void DebugTree_Click(object sender, RoutedEventArgs e) => DebugTreeRequested?.Invoke(this, EventArgs.Empty);
-
-    private void LiveWallpaperEnable_Click(object sender, RoutedEventArgs e)
-    {
-        LiveWallpaperToggleEnable?.Invoke(this, EventArgs.Empty);
-        // Menu stays open (StaysOpenOnClick), so refresh check/enabled state immediately.
-        SyncMenuItemState_LiveWallPaperItems();
-    }
-
-    private void LiveWallpaperPlayPause_Click(object sender, RoutedEventArgs e)
-    {
-        LiveWallpaperTogglePlayPause?.Invoke(this, EventArgs.Empty);
-        // Menu stays open (StaysOpenOnClick), so refresh Play/Pause header immediately.
-        SyncMenuItemState_LiveWallPaperItems();
-    }
-
-    private void LiveWallpaperChange_Click(object sender, RoutedEventArgs e)
-    {
-        LiveWallpaperChangeRequested?.Invoke(this, EventArgs.Empty);
-        // Menu stays open (StaysOpenOnClick); file dialog may have changed state.
-        //SyncMenuItemState_LiveWallPaperItems();
-    }
-
-    private void LiveWallpaperRemove_Click(object sender, RoutedEventArgs e)
-    {
-        LiveWallpaperRemoveRequested?.Invoke(this, EventArgs.Empty);
-        // Menu stays open (StaysOpenOnClick), so refresh enabled state immediately.
-        SyncMenuItemState_LiveWallPaperItems();
-    }
-
-    private void LiveWallpaperPerMonitor_Click(object sender, RoutedEventArgs e)
-    {
-        LiveWallpaperPerMonitorRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void PerformanceMonitor_Click(object sender, RoutedEventArgs e)
-    {
-        Application.Current.Dispatcher.BeginInvoke(() =>
-        {
-            foreach (var w in Application.Current.Windows.OfType<Views.PerformanceMonitorWindow>())
-            {
-                if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
-                w.Activate();
-                return;
-            }
-            new Views.PerformanceMonitorWindow().Show();
-        });
-    }
-
-    private void Theme_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuItem item)
-        {
-            ThemeRequested?.Invoke(this, item.Tag as string);
-        }
-    }
-
-    private void AppTrayIcon_OnLeftClick(NotifyIcon sender, RoutedEventArgs e)
-    {
-        // No left-click action (matches prior behaviour); the menu opens on right click.
-        //contextMenu.IsOpen = !contextMenu.IsOpen;
-    }
-
-    private void MenuToggleDisable_Click(object sender, RoutedEventArgs e)
-    {
-        MenuToggleDisableClick?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void Test_Click(object sender, RoutedEventArgs e)
-    {
-        throw new Exception("Test Exception");
     }
 }

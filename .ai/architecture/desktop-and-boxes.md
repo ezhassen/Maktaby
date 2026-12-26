@@ -247,6 +247,8 @@ item was placed.
 - **Item context menu** — `BoxControl` desktop items and `FolderPortalControl` items (Icons and Details/List views) use the
   shared custom Win11-style `Win11ContextMenu` built by `ItemContextMenuBuilder` (top Cut/Copy/Rename/Share/Delete icon actions, Open/Open with/Copy as
   path/Properties, footer Show more options; Shift+right-click opens the classic menu directly).
+  The Box container menu and FolderPortal header/empty-space menus use the same Win11 host
+  (see [`windows-and-ui.md`](windows-and-ui.md)).
   Right-click preserves an already-selected multi-selection and selects only an unselected item;
   focus loss to the popup does not clear it, and closing the menu restores focus. The Menu key /
   Shift+F10 opens the same menu for the focused/selected item (current selection, bottom-left of

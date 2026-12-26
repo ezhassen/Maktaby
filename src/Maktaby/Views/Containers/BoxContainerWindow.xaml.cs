@@ -55,6 +55,8 @@ public partial class BoxContainerWindow : WidgetWindow
     private bool _keyboardFocused;
     private bool _isRenaming;
     private string? _renameOriginal;
+    private Win11ContextMenu? _activeBoxMenu;
+    private bool _boxMenuOpen;
 
     // Effective roll direction used for geometry/orientation. Starts at Top and follows either the
     // explicit user choice (_vm.RollDirection) or snap-based detection when _vm.RollDirection is null.
@@ -185,11 +187,8 @@ public partial class BoxContainerWindow : WidgetWindow
         // watcher while invisible; re-showing refreshes through ManageFolderWatcher if events
         // were missed. Self-subscription dies with the window — no detach needed.
         IsVisibleChanged += OnIsVisibleChanged;
-        // Keep chrome pinned while the menu is open: opening it moves both the mouse and the
+        // Keep chrome pinned while the box menu is open: opening it moves both the mouse and the
         // keyboard focus out of the window, which would otherwise hide the chrome underneath it.
-        BoxMenu.Opened += (_, _) => UpdateChrome();
-        BoxMenu.Closed += (_, _) => UpdateChrome();
-        BoxMenu.Opened += BoxMenu_Opened;
         _vm.PropertyChanged += OnContainerPropertyChanged;
     }
 
@@ -202,34 +201,93 @@ public partial class BoxContainerWindow : WidgetWindow
         }
     }
 
-    private void BoxMenu_Opened(object sender, RoutedEventArgs e)
+    private void ShowBoxMenu(bool keyboardInvoked)
     {
-        SyncIconSizeChecks();
-        SyncLockVisuals();
-        //
-        MenuSetRollDirAuto.IsChecked = _vm.RollDirection is null;
-        MenuSetRollDirTop.IsChecked = _vm.RollDirection == RollDirection.Top;
-        MenuSetRollDirLeft.IsChecked = _vm.RollDirection == RollDirection.Left;
-        MenuSetRollDirRight.IsChecked = _vm.RollDirection == RollDirection.Right;
-        MenuSetRollDirBottom.IsChecked = _vm.RollDirection == RollDirection.Bottom;
+        DismissActiveBoxMenu();
 
-        var titlePosition = _host.GetEffectiveStyle(_vm)?.TitlePosition;
-        MenuTitlePosDefault.IsChecked = titlePosition is null;
-        MenuTitlePosLeft.IsChecked = titlePosition == BoxTitlePosition.Left;
-        MenuTitlePosCenter.IsChecked = titlePosition == BoxTitlePosition.Center;
-        MenuTitlePosRight.IsChecked = titlePosition == BoxTitlePosition.Right;
-
-        if (_vm.ActiveBox != null)
+        var activeBox = _vm.ActiveBox;
+        var host = new BoxContainerMenuHost
         {
-            bool isFolder = _vm.ActiveBox.BoxType == BoxType.FolderPortal;
-            MenuBoxTypeDesktop.IsChecked = !isFolder;
-            MenuBoxTypeFolder.IsChecked = isFolder;
-            MenuFolderView.Visibility = isFolder ? Visibility.Visible : Visibility.Collapsed;
-            MenuBoxType.Visibility = _vm.ActiveBox.IsDefault ? Visibility.Collapsed : Visibility.Visible;
-            bool isIcons = _vm.ActiveBox.FolderPortalViewMode == FolderPortalViewMode.Icons;
-            MenuFolderViewIcons.IsChecked = isIcons;
-            MenuFolderViewDetails.IsChecked = !isIcons;
+            IsLocked = _vm.IsLocked,
+            RollDirection = _vm.RollDirection,
+            TitlePosition = _host.GetEffectiveStyle(_vm)?.TitlePosition,
+            IsBoxContainer = _vm.BoxContainerVm != null,
+            HasActiveBox = activeBox != null,
+            IsDefaultBox = activeBox?.IsDefault == true,
+            IsFolderPortal = activeBox?.BoxType == BoxType.FolderPortal,
+            FolderViewMode = activeBox?.FolderPortalViewMode ?? FolderPortalViewMode.Details,
+            OwnIconSize = activeBox?.Model.IconSize,
+            EffectiveIconSize = (int)Math.Round(BoxContent?.IconSize ?? 32),
+            ToggleLock = ToggleLock,
+            Hide = HideBox,
+            Rename = () => { try { BeginRename(); } catch { } },
+            OpenSettings = OpenBoxSettings,
+            SetTitlePosition = SetTitlePosition,
+            AddTab = AddTab,
+            AddFolderPortal = AddFolderPortal,
+            RemoveTab = RemoveTab,
+            SetBoxType = ChangeBoxType,
+            SetFolderView = SetFolderView,
+            SetRollDirection = SetRollDirection,
+            SetIconSizePreset = SetIconSizePreset,
+            SetIconSizeValue = SetIconSizeValue,
+            ActiveMenu = () => _activeBoxMenu,
+            Delete = DeleteBox,
+        };
+
+        var menu = new Win11ContextMenu();
+        _activeBoxMenu = menu;
+        _boxMenuOpen = true;
+        UpdateChrome();
+        try
+        {
+            menu.SetContent(BoxContainerMenuBuilder.Build(host), null, () => BoxMenuClosed(menu));
+            menu.ShowAt(MenuButton, keyboardInvoked, useElementPlacement: keyboardInvoked);
         }
+        catch
+        {
+            if (ReferenceEquals(_activeBoxMenu, menu))
+            {
+                _activeBoxMenu = null;
+                _boxMenuOpen = false;
+                UpdateChrome();
+            }
+            try { menu.DismissForReplacement(); } catch { }
+        }
+    }
+
+    private void DismissActiveBoxMenu()
+    {
+        var previous = _activeBoxMenu;
+        if (previous is null) return;
+        _activeBoxMenu = null;
+        _boxMenuOpen = false;
+        UpdateChrome();
+        try { previous.DismissForReplacement(); } catch { }
+    }
+
+    private void BoxMenuClosed(Win11ContextMenu menu)
+    {
+        if (!ReferenceEquals(_activeBoxMenu, menu)) return;
+        _activeBoxMenu = null;
+        _boxMenuOpen = false;
+        try { UpdateChrome(); } catch { }
+        if (menu.SuppressOwnerFocusRestore) return;
+        try
+        {
+            if (!IsLoaded || IsClosed) return;
+            var fg = Win32Apis.GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+            {
+                Activate();
+            }
+            else
+            {
+                Win32Apis.GetWindowThreadProcessId(fg, out uint pid);
+                if (pid == _currentProcessId) Activate();
+            }
+        }
+        catch { }
     }
 
     /// <summary>Re-applies the window geometry from the view-model bounds (handles both the rolled and
@@ -301,7 +359,6 @@ public partial class BoxContainerWindow : WidgetWindow
     private void OnSelectedTabChanged()
     {
         UpdateBody();
-        RefreshRemoveTabMenu();
         ReapplyFilterForActiveBox();
     }
 
@@ -318,9 +375,6 @@ public partial class BoxContainerWindow : WidgetWindow
     private void ApplyType()
     {
         bool isBox = _vm.BoxContainerVm != null;
-        MenuAddTab.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
-        RefreshRemoveTabMenu();
-        MenuRollDir.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
         RollButton.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
         LockButton.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
         if (!isBox)
@@ -332,13 +386,6 @@ public partial class BoxContainerWindow : WidgetWindow
         UpdateChrome();
     }
 
-    private void RefreshRemoveTabMenu()
-    {
-        bool isBox = _vm.BoxContainerVm != null;
-        MenuRemoveTab.Visibility = (isBox && !(_vm.ActiveBox?.IsDefault ?? false))
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
 
     /// <summary>
     /// Shows the header buttons, tab strip and scrollbar only while the container is hovered or focused;
@@ -362,7 +409,7 @@ public partial class BoxContainerWindow : WidgetWindow
             // WPF MouseLeave is unreliable during capture (OLE drag) – sync _mouseOver from Win32 cursor
             _mouseOver = IsCursorOverWindow();
         }
-        bool show = isBox && (_mouseOver || _keyboardFocused || BoxMenu?.IsOpen == true);
+        bool show = isBox && (_mouseOver || _keyboardFocused || _boxMenuOpen);
         Visibility headerButtonsVisibility = show ? Visibility.Visible : Visibility.Collapsed;
         MenuButton.Visibility = headerButtonsVisibility;
         RollButton.Visibility = headerButtonsVisibility;
@@ -397,7 +444,6 @@ public partial class BoxContainerWindow : WidgetWindow
         BoxContent?.UpdateChrome(show);
         FolderPortalContent?.UpdateChrome(show);
         ApplyTitlePosition();
-        //SyncIconSizeChecks();
     }
 
     private bool IsCursorOverWindow()
@@ -411,44 +457,24 @@ public partial class BoxContainerWindow : WidgetWindow
     /// <summary>Per-box icon size override from the menu: Auto/Default (null = follow the user
     /// default), Small (24), Mid (48), Large (96), or the custom slider. Applies immediately and
     /// persists.</summary>
-    private void MenuSetIconSize_Click(object sender, RoutedEventArgs e)
+    private void SetIconSizePreset(int? size)
     {
         if (_vm.ActiveBox is not { } active)
         {
             return;
         }
 
-        var tag = (sender as FrameworkElement)?.Tag as string;
-        active.Model.IconSize = tag switch
-        {
-            "Small" => 24,
-            "Mid" => 48,
-            "Large" => 96,
-            _ => null, // Auto / Default
-        };
-
+        active.Model.IconSize = size;
         ApplyIconSize(active);
     }
 
-    private void MenuIconSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void SetIconSizeValue(int value)
     {
-        // Keep value label in sync even while dragging (before the model update)
-        // Header StackPanel lives inside ContextMenu popup namescope — field may be null until menu is opened.
-        if (MenuIconSizeValueText != null)
-            MenuIconSizeValueText.Text = $"{(int)Math.Round(e.NewValue)}px";
-        else if (sender is Slider s && s.Parent is StackPanel sp)
-        {
-            var tb = sp.Children.OfType<System.Windows.Controls.TextBlock>().FirstOrDefault(t => t.Name == "MenuIconSizeValueText");
-            if (tb != null) tb.Text = $"{(int)Math.Round(e.NewValue)}px";
-        }
-
-        // Programmatic positioning during sync must not re-apply/persist.
-        if (_suppressIconSizeSlider || !IsLoaded || _vm.ActiveBox is not { } active)
+        if (_vm.ActiveBox is not { } active)
         {
             return;
         }
 
-        int value = (int)Math.Round(e.NewValue);
         if (active.Model.IconSize == value)
         {
             return;
@@ -461,31 +487,7 @@ public partial class BoxContainerWindow : WidgetWindow
     private void ApplyIconSize(BoxViewModel active)
     {
         BoxContent?.RefreshIconSize();
-        SyncIconSizeChecks();
         _save();
-    }
-
-    /// <summary>Guards programmatic slider positioning from re-applying/persisting icon size.</summary>
-    private bool _suppressIconSizeSlider;
-
-    /// <summary>Reflects which icon-size mode is active on the current box in the menu checkmarks,
-    /// and positions the custom slider at the EFFECTIVE rendered size (so Auto shows the real px).</summary>
-    private void SyncIconSizeChecks()
-    {
-        int? size = _vm.ActiveBox?.Model.IconSize;
-        MenuIconSizeAuto.IsChecked = size is null;
-        MenuIconSizeSmall.IsChecked = size == 24;
-        MenuIconSizeMid.IsChecked = size == 48;
-        MenuIconSizeLarge.IsChecked = size == 96;
-
-        _suppressIconSizeSlider = true;
-        if (MenuIconSizeSlider != null && BoxContent != null)
-        {
-            MenuIconSizeSlider.Value = BoxContent.IconSize; // effective: resolves Auto/default fallbacks
-            if (MenuIconSizeValueText != null)
-                MenuIconSizeValueText.Text = $"{(int)Math.Round(MenuIconSizeSlider.Value)}px";
-        }
-        _suppressIconSizeSlider = false;
     }
 
     private void Window_MouseEnter(object sender, MouseEventArgs e)
@@ -831,6 +833,7 @@ public partial class BoxContainerWindow : WidgetWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        DismissActiveBoxMenu();
         CancelRollAnimation(snap: false);
         _mouseMonitor.MouseButtonDown -= OnGlobalMouseDown;
         _vm.PropertyChanged -= OnContainerPropertyChanged;
@@ -1108,7 +1111,7 @@ public partial class BoxContainerWindow : WidgetWindow
         return width + element.Margin.Left + element.Margin.Right;
     }
 
-    private void MenuBoxSettings_Click(object sender, RoutedEventArgs e)
+    private void OpenBoxSettings()
     {
         try
         {
@@ -1124,17 +1127,8 @@ public partial class BoxContainerWindow : WidgetWindow
         }
     }
 
-    private void MenuSetTitlePosition_Click(object sender, RoutedEventArgs e)
+    private void SetTitlePosition(BoxTitlePosition? position)
     {
-        var tag = (sender as FrameworkElement)?.Tag as string;
-        BoxTitlePosition? position = tag switch
-        {
-            "Left" => BoxTitlePosition.Left,
-            "Center" => BoxTitlePosition.Center,
-            "Right" => BoxTitlePosition.Right,
-            _ => null,
-        };
-
         // Writes THIS container's own overrides only; an inherited parent style is never mutated.
         var own = _vm.Model.Style?.Clone() ?? new BoxStyleSettings();
         own.TitlePosition = position;
@@ -1342,17 +1336,10 @@ public partial class BoxContainerWindow : WidgetWindow
             }
             // Commits an in-progress rename first so the menu never opens over the editor.
             if (_isRenaming) CommitRename();
-            BoxMenu.PlacementTarget = HeaderBorder;
-            BoxMenu.Placement = PlacementMode.MousePoint;
-            BoxMenu.IsOpen = true;
+            ShowBoxMenu(keyboardInvoked: false);
             e.Handled = true;
         }
         catch { }
-    }
-
-    private void MenuRename_Click(object sender, RoutedEventArgs e)
-    {
-        try { BeginRename(); } catch { }
     }
 
     private void TitleArea_MouseMove(object sender, MouseEventArgs e)
@@ -1401,13 +1388,14 @@ public partial class BoxContainerWindow : WidgetWindow
         _vm.DragStartBounds = null;
     }
 
-    private void AddTab_Click(object sender, RoutedEventArgs e)
+    private void AddTab()
     {
+        if (_vm.BoxContainerVm is null) return;
         _vm.AddTabCommand.Execute(null);
         UpdateBody();
     }
 
-    private async void RemoveTab_Click(object sender, RoutedEventArgs e)
+    private async void RemoveTab()
     {
         if (_vm.ActiveBox is { IsDefault: true })
         {
@@ -1430,7 +1418,7 @@ public partial class BoxContainerWindow : WidgetWindow
         UpdateBody();
     }
 
-    private void AddFolderPortal_Click(object sender, RoutedEventArgs e)
+    private void AddFolderPortal()
     {
         if (_vm.BoxContainerVm == null) return;
         var vm = _vm.BoxContainerVm.AddTab("Folder Portal");
@@ -1441,11 +1429,9 @@ public partial class BoxContainerWindow : WidgetWindow
         _save();
     }
 
-    private async void MenuBoxType_Click(object sender, RoutedEventArgs e)
+    private async void ChangeBoxType(BoxType newType)
     {
         if (_vm.ActiveBox is null || _vm.ActiveBox.IsDefault) return;
-        var tag = (sender as FrameworkElement)?.Tag as string;
-        BoxType newType = tag == "FolderPortal" ? BoxType.FolderPortal : BoxType.DesktopItems;
         if (_vm.ActiveBox.BoxType == newType) return;
 
         // DesktopItems -> FolderPortal with items: move to default box
@@ -1479,11 +1465,10 @@ public partial class BoxContainerWindow : WidgetWindow
         _save();
     }
 
-    private void MenuFolderView_Click(object sender, RoutedEventArgs e)
+    private void SetFolderView(FolderPortalViewMode viewMode)
     {
         if (_vm.ActiveBox is null || _vm.ActiveBox.BoxType != BoxType.FolderPortal) return;
-        var tag = (sender as FrameworkElement)?.Tag as string;
-        _vm.ActiveBox.FolderPortalViewMode = tag == "Details" ? FolderPortalViewMode.Details : FolderPortalViewMode.Icons;
+        _vm.ActiveBox.FolderPortalViewMode = viewMode;
         UpdateBody();
         _save();
     }
@@ -1517,10 +1502,6 @@ public partial class BoxContainerWindow : WidgetWindow
         LockIcon.Symbol = locked
             ? Wpf.Ui.Controls.SymbolRegular.LockClosed24
             : Wpf.Ui.Controls.SymbolRegular.LockOpen24;
-        //LockButton.ToolTip = locked ? "Unlock" : "Lock";
-        MenuLockItem.IsChecked = locked;
-        //MenuLockItem.Header = locked ? "Unlock" : "Lock";
-        MenuLockItem.Icon = Application.Current.FindResource(locked ? "ItemIcon_Locked" : "ItemIcon_UnLocked") as object ?? MenuLockItem.Icon;
     }
 
     /// <summary>
@@ -1551,21 +1532,7 @@ public partial class BoxContainerWindow : WidgetWindow
         }
     }
 
-    private void MenuSetRollDir_Click(object sender, RoutedEventArgs e)
-    {
-        var tag = (sender as FrameworkElement)?.Tag as string;
-        RollDirection? dir = tag switch
-        {
-            "Top" => RollDirection.Top,
-            "Bottom" => RollDirection.Bottom,
-            "Left" => RollDirection.Left,
-            "Right" => RollDirection.Right,
-            _ => null,
-        };
-        SetRollDirection(dir);
-    }
-
-    /// <summary>
+    /// <summary>Completes the roll-direction menu section; the menu itself closes after the action.</summary>
     /// Builds the on-screen rectangle for the rolled TitleBar strip, snapped to the given edge of the full
     /// (unrolled) <see cref="DesktopItemContainer"/> bounds.
     /// </summary>
@@ -2090,11 +2057,10 @@ public partial class BoxContainerWindow : WidgetWindow
 
     private void MenuButton_Click(object sender, RoutedEventArgs e)
     {
-        BoxMenu.PlacementTarget = MenuButton;
-        BoxMenu.IsOpen = true;
+        ShowBoxMenu(keyboardInvoked: !MenuButton.IsMouseOver);
     }
 
-    private async void MenuDelete_Click(object sender, RoutedEventArgs e)
+    private async void DeleteBox()
     {
         if (_vm.BoxContainerVm != null && _vm.BoxContainerVm.Tabs.Any(t => t.Items.Count > 0))
         {
@@ -2118,14 +2084,12 @@ public partial class BoxContainerWindow : WidgetWindow
         Close();
     }
 
-    private async void MenuHide_Click(object sender, RoutedEventArgs e)
+    private async void HideBox()
     {
         await ContainerHideHint.MaybeShowAsync(this);
         App.Services.GetRequiredService<DesktopManager>().HideContainer(_vm.Id);
         _save();
     }
-
-    private void MenuLock_Click(object sender, RoutedEventArgs e) => ToggleLock();
 
     // --- Tab drag (custom mouse-driven; no OLE, so the OS "no-drop" cursor never appears) ---
 

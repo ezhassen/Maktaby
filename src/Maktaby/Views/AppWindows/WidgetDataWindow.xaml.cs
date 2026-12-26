@@ -1,3 +1,4 @@
+using Maktaby.Controls;
 using Maktaby.Controls.ContainersControls;
 using Maktaby.Core.Interfaces;
 using Maktaby.Core.Models;
@@ -11,6 +12,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using System.Xml;
 using Wpf.Ui.Appearance;
@@ -73,6 +75,10 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
         HtmlBox.TextChanged += (_, _) => _debounce.Start();
         CssBox.TextChanged += (_, _) => _debounce.Start();
         JsBox.TextChanged += (_, _) => _debounce.Start();
+        WireEditorContextMenu(HtmlBox);
+        WireEditorContextMenu(CssBox);
+        WireEditorContextMenu(JsBox);
+        Closed += (_, _) => DismissActiveEditorMenu();
         ApplyEditorTheme();
         try { ApplicationThemeManager.Changed += OnAppThemeChanged; } catch { }
     }
@@ -163,48 +169,100 @@ public partial class WidgetDataWindow : AppWindows.AppFluentWindow
 
     #region Editor context menu (Cut / Copy / Paste / Select All)
 
-    private static ICSharpCode.AvalonEdit.TextEditor? MenuEditor(object sender)
-        => ((sender as System.Windows.Controls.MenuItem)?.Parent as ContextMenu)?.PlacementTarget as ICSharpCode.AvalonEdit.TextEditor;
+    private Win11ContextMenu? _activeEditorMenu;
 
-    private void EditorCut_Click(object sender, RoutedEventArgs e)
+    private void WireEditorContextMenu(ICSharpCode.AvalonEdit.TextEditor editor)
     {
-        try { MenuEditor(sender)?.Cut(); } catch { }
+        editor.PreviewMouseRightButtonUp += Editor_PreviewMouseRightButtonUp;
+        editor.PreviewKeyDown += Editor_PreviewKeyDown;
     }
 
-    private void EditorCopy_Click(object sender, RoutedEventArgs e)
+    private void Editor_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        try { MenuEditor(sender)?.Copy(); } catch { }
+        if (sender is not ICSharpCode.AvalonEdit.TextEditor editor) return;
+        e.Handled = true;
+        ShowEditorMenu(editor, keyboardInvoked: false);
     }
 
-    private void EditorPaste_Click(object sender, RoutedEventArgs e)
+    private void Editor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        try { MenuEditor(sender)?.Paste(); } catch { }
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        if (key != Key.Apps && !(shift && key == Key.F10)) return;
+        if (sender is not ICSharpCode.AvalonEdit.TextEditor editor) return;
+        e.Handled = true;
+        ShowEditorMenu(editor, keyboardInvoked: true);
     }
 
-    private void EditorSelectAll_Click(object sender, RoutedEventArgs e)
+    private void ShowEditorMenu(ICSharpCode.AvalonEdit.TextEditor editor, bool keyboardInvoked)
     {
-        try { MenuEditor(sender)?.SelectAll(); } catch { }
-    }
+        DismissActiveEditorMenu();
+        bool hasSelection = !editor.TextArea.Selection.IsEmpty;
 
-    private void EditorMenu_Opened(object sender, RoutedEventArgs e)
-    {
+        var nodes = new List<Win11MenuNode>
+        {
+            new()
+            {
+                Header = Localization.Loc.Get("WidgetData.Cut"),
+                Shortcut = "Ctrl+X",
+                Enabled = hasSelection,
+                Action = () => { try { editor.Cut(); } catch { } },
+            },
+            new()
+            {
+                Header = Localization.Loc.Get("WidgetData.Copy"),
+                Shortcut = "Ctrl+C",
+                Enabled = hasSelection,
+                Action = () => { try { editor.Copy(); } catch { } },
+            },
+            new()
+            {
+                Header = Localization.Loc.Get("WidgetData.Paste"),
+                Shortcut = "Ctrl+V",
+                Action = () => { try { editor.Paste(); } catch { } },
+            },
+            new Win11MenuNode { IsSeparator = true },
+            new()
+            {
+                Header = Localization.Loc.Get("WidgetData.SelectAll"),
+                Shortcut = "Ctrl+A",
+                Action = () => { try { editor.SelectAll(); } catch { } },
+            },
+        };
+
+        var menu = new Win11ContextMenu();
+        _activeEditorMenu = menu;
         try
         {
-            var menu = sender as ContextMenu;
-            var editor = menu?.PlacementTarget as ICSharpCode.AvalonEdit.TextEditor;
-            bool hasSelection = editor != null && !editor.TextArea.Selection.IsEmpty;
-            // Named fields are not generated for items inside a resource dictionary:
-            // resolve Cut/Copy by header instead.
-            if (menu != null)
+            menu.SetContent(nodes, null, () =>
             {
-                foreach (var item in menu.Items.OfType<System.Windows.Controls.MenuItem>())
+                if (ReferenceEquals(_activeEditorMenu, menu)) _activeEditorMenu = null;
+                if (menu.SuppressOwnerFocusRestore) return;
+                try
                 {
-                    if (item.Header as string is "Cut" or "Copy")
-                        item.IsEnabled = hasSelection;
+                    if (editor.IsLoaded)
+                    {
+                        editor.Focus();
+                        Keyboard.Focus(editor);
+                    }
                 }
-            }
+                catch { }
+            });
+            menu.ShowAt(editor, keyboardInvoked, useElementPlacement: keyboardInvoked);
         }
-        catch { }
+        catch
+        {
+            if (ReferenceEquals(_activeEditorMenu, menu)) _activeEditorMenu = null;
+            try { menu.DismissForReplacement(); } catch { }
+        }
+    }
+
+    private void DismissActiveEditorMenu()
+    {
+        var previous = _activeEditorMenu;
+        if (previous is null) return;
+        _activeEditorMenu = null;
+        try { previous.DismissForReplacement(); } catch { }
     }
 
     #endregion

@@ -23,50 +23,10 @@
     <!--  Alpha 1/255: still visually transparent, but a fully transparent background makes
          the window click-through, so presses on empty widget space never reached it (no
          click-to-focus, no right-click context menu). Same trick as DesktopSurface.xaml.  -->
-    <Grid Background="#01000000">
-        <Grid.ContextMenu>
-            <ContextMenu x:Name="WidgetMenu" Opened="WidgetMenu_Opened">
-                <MenuItem Click="Change_Click" Header="{loc:LocKey WidgetMenu.ChangeWidget}">
-                    <MenuItem.Icon>
-                        <ui:SymbolIcon Symbol="ArrowSwap24" />
-                    </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem
-                    x:Name="SettingsMenuItem"
-                    Click="Settings_Click"
-                    Header="{loc:LocKey WidgetMenu.Settings}"
-                    Visibility="Collapsed">
-                    <MenuItem.Icon>
-                        <ui:SymbolIcon Symbol="Settings20" />
-                    </MenuItem.Icon>
-                </MenuItem>
-                <Separator />
-                <MenuItem Click="Duplicate_Click" Header="{loc:LocKey WidgetsList.Duplicate}">
-                    <MenuItem.Icon>
-                        <ui:SymbolIcon Symbol="Copy24" />
-                    </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem
-                    x:Name="LockMenuItem"
-                    Click="Lock_Click"
-                    Header="{loc:LocKey Box.MenuLock}"
-                    IsCheckable="True" />
-                <MenuItem
-                    x:Name="HideMenuItem"
-                    Click="Hide_Click"
-                    Header="{loc:LocKey Box.MenuHide}">
-                    <MenuItem.Icon>
-                        <ui:SymbolIcon Symbol="EyeOff24" />
-                    </MenuItem.Icon>
-                </MenuItem>
-                <Separator />
-                <MenuItem
-                    Click="Delete_Click"
-                    Foreground="OrangeRed"
-                    Header="{loc:LocKey Box.MenuDelete}"
-                    Icon="{StaticResource ItemIcon_Delete}" />
-            </ContextMenu>
-        </Grid.ContextMenu>
+    <Grid
+        x:Name="RootGrid"
+        Background="#01000000"
+        MouseRightButtonUp="RootGrid_MouseRightButtonUp">
         <ContentControl x:Name="WidgetHost" />
     </Grid>
 </containers:WidgetWindow>

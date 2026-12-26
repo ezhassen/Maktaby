@@ -2308,47 +2308,13 @@ public partial class BoxControl : WidgetControlBase
         if (IsOverItem(e.OriginalSource as DependencyObject)) { return; }
 
         DismissActiveWin11Menu();
-        var menu = (ContextMenu?)Resources["BoxEmptySpaceMenu"];
-        if (menu is null) { return; }
-
-        // The item that owns the generated name lives inside the ContextMenu itself, so it is
-        // reached through the item container rather than as a field on this class.
-        menu.PlacementTarget = this;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        menu.DataContext = DataContext;
-        menu.IsOpen = true;
+        var nodes = new List<Win11MenuNode>
+        {
+            Win11MenuNodeHelpers.CreatePasteItemsNode(() => _ = PasteFromClipboard()),
+        };
+        var menu = new Maktaby.Controls.Win11ContextMenu();
+        ShowWin11Menu(menu, this, nodes);
         e.Handled = true;
-    }
-
-    /// <summary>
-    /// Enables Paste only when the clipboard can actually supply something: Maktaby's own payload,
-    /// or files from another application. Read at open time - the clipboard changes without the
-    /// menu knowing.
-    /// </summary>
-    private void BoxEmptySpaceMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ContextMenu menu) { return; }
-
-        var item = menu.Items.OfType<MenuItem>().FirstOrDefault();
-        if (item is null) { return; }
-
-        try
-        {
-            var clipboard = App.Services.GetService<IBoxItemClipboard>();
-            item.IsEnabled = clipboard is not null &&
-                             (clipboard.Get() is { HasItems: true } || clipboard.GetFileDrop() is { HasFiles: true });
-        }
-        catch
-        {
-            item.IsEnabled = false;
-        }
-    }
-
-    private async void EmptySpacePaste_Click(object sender, RoutedEventArgs e)
-    {
-        // PasteFromClipboard drives the copying pill and selects what arrived, so the menu entry
-        // needs nothing beyond the call.
-        await PasteFromClipboard();
     }
 
     /// <summary>
@@ -2602,13 +2568,44 @@ public partial class BoxControl : WidgetControlBase
 
         try
         {
-            if (target is { IsLoaded: true } &&
+            if (!menu.SuppressOwnerFocusRestore &&
+                target is { IsLoaded: true } &&
                 target.DataContext is BoxItemViewModel { IsEditing: false } &&
-                Window.GetWindow(target) is { IsActive: true } &&
-                !target.IsKeyboardFocusWithin &&
                 Keyboard.FocusedElement is not TextBoxBase)
             {
-                target.Focus();
+                var owner = Window.GetWindow(target);
+                if (owner is not null)
+                {
+                    if (!owner.IsActive)
+                    {
+                        bool foregroundIsOurs = false;
+                        try
+                        {
+                            var fg = Win32Apis.GetForegroundWindow();
+                            if (fg == IntPtr.Zero)
+                            {
+                                foregroundIsOurs = true;
+                            }
+                            else
+                            {
+                                _ = Win32Apis.GetWindowThreadProcessId(fg, out uint pid);
+                                foregroundIsOurs = pid == (uint)Environment.ProcessId;
+                            }
+                        }
+                        catch { }
+
+                        if (foregroundIsOurs)
+                        {
+                            try { owner.Activate(); } catch { }
+                        }
+                    }
+
+                    if (owner.IsActive && !target.IsKeyboardFocusWithin)
+                    {
+                        Keyboard.Focus(target);
+                        target.Focus();
+                    }
+                }
             }
         }
         finally

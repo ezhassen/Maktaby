@@ -200,6 +200,7 @@ internal static class ItemContextMenuBuilder
         {
             Header = Loc.Get("Box.ItemMenu.ShowMoreOptions"),
             Glyph = "\uE712",
+            IsFooter = true,
             DisposeResourcesBeforeAction = true,
             Action = () =>
             {

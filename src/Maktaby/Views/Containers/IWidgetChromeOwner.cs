@@ -1,6 +1,5 @@
 using Maktaby.ViewModels;
 using System.Windows;
-using System.Windows.Controls;
 
 namespace Maktaby.Views.Containers;
 
@@ -12,7 +11,6 @@ public interface IWidgetChromeOwner
 {
     Window Window { get; }
     ContainerViewModel ContainerViewModel { get; }
-    MenuItem? LockMenuItem { get; }
-    void ShowWidgetMenu();
+    void ShowWidgetMenu(bool keyboardInvoked = false);
     void SetHover(bool hover);
 }
